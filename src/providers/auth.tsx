@@ -1,0 +1,72 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ApiError, clearTokens, currentRefreshToken, get, hasSession, loadTokens, onBanned, onSessionEnded, post } from '@/lib/api';
+import { closeSocket, reconnectSocket } from '@/lib/socket';
+import type { SelfUser } from '@/lib/types';
+
+interface AuthState {
+  user: SelfUser | null;
+  loading: boolean;
+  suspended: boolean;
+  setUser: (u: SelfUser | null) => void;
+  setSuspended: (v: boolean) => void;
+  refetch: () => Promise<void>;
+  logout: () => Promise<void>;
+}
+
+const Ctx = createContext<AuthState | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const [user, setUserState] = useState<SelfUser | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [suspended, setSuspended] = useState(false);
+
+  const refetch = useCallback(async () => {
+    if (!hasSession()) { setUserState(null); return; }
+    try {
+      const r = await get<{ user: SelfUser }>('/auth/me');
+      setUserState(r.user);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'BANNED') setSuspended(true);
+      // Server asleep / offline: keep whatever we had — never sign out for that
+      else if (e instanceof ApiError && e.status === 401) setUserState(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      await loadTokens();
+      await refetch();
+      if (alive) setLoading(false);
+    })();
+    const off = onSessionEnded(() => { setUserState(null); qc.clear(); closeSocket(); });
+    const offBan = onBanned(() => setSuspended(true));
+    return () => { alive = false; off(); offBan(); };
+  }, [refetch, qc]);
+
+  const setUser = useCallback((u: SelfUser | null) => {
+    setUserState(u);
+    if (u) { setSuspended(false); reconnectSocket(); }
+  }, []);
+
+  const logout = useCallback(async () => {
+    const refreshToken = currentRefreshToken();
+    await post('/auth/logout', { refreshToken }).catch(() => {});
+    await clearTokens();
+    closeSocket();
+    qc.clear();
+    setUserState(null);
+    setSuspended(false);
+  }, [qc]);
+
+  const value = useMemo(() => ({ user, loading, suspended, setUser, setSuspended, refetch, logout }), [user, loading, suspended, setUser, refetch, logout]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useAuth() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useAuth outside AuthProvider');
+  return v;
+}

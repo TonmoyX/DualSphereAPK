@@ -1,0 +1,637 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Alert, AppState, Platform, Vibration } from 'react-native';
+import { CallScreen, GroupCallScreen, IncomingBanner } from '@/components/call-screen';
+import { get } from '@/lib/api';
+import { rtc } from '@/lib/rtc';
+import { getSocket } from '@/lib/socket';
+import { useAuth } from './auth';
+import { useToast } from './toast';
+
+export type Kind = 'audio' | 'video';
+export interface CallUser { id: string; username?: string; displayName: string; avatarUrl: string | null }
+export type Phase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'active' | 'ended';
+export interface DirectCall { callId: string | null; conversationId: string; peer: CallUser; kind: Kind; direction: 'out' | 'in' }
+export interface GroupCallState { callId: string; kind: Kind; participants: CallUser[] }
+export interface Ring { callId: string; conversationId: string; kind: Kind; title: string | null; from: CallUser }
+export interface ActiveGroup { callId: string; conversationId: string; kind: Kind; title: string }
+export interface Tile { user: CallUser; stream: MediaStream; video: boolean; muted: boolean; connected: boolean }
+type Signal = { type: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit; on?: boolean; muted?: boolean; video?: boolean; screen?: boolean };
+type Ack = { callId?: string; conversationId?: string; kind?: Kind; participants?: CallUser[]; error?: string };
+
+interface Ctx {
+  startCall: (conversationId: string, peer: CallUser, kind: Kind) => void;
+  startGroup: (conversationId: string, title: string, kind: Kind) => void;
+  joinGroup: (callId: string, conversationId: string, title: string, kind: Kind) => void;
+  groupCalls: Record<string, GroupCallState | null>;
+  watchGroup: (conversationId: string) => void;
+  busy: boolean;
+}
+const CallCtx = createContext<Ctx>({ startCall: () => {}, startGroup: () => {}, joinGroup: () => {}, groupCalls: {}, watchGroup: () => {}, busy: false });
+export const useCalls = () => useContext(CallCtx);
+
+export const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+// ── Ringing: vibration on phones, a generated tone in the browser preview ──
+function startRing(pattern: 'ring' | 'ringback'): () => void {
+  if (Platform.OS !== 'web') {
+    if (pattern === 'ringback') return () => {};
+    Vibration.vibrate([0, 700, 900], true);
+    const max = setTimeout(() => Vibration.cancel(), 60_000);
+    return () => { clearTimeout(max); Vibration.cancel(); };
+  }
+  const AC = (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
+  if (!AC) return () => {};
+  const ctx = new AC();
+  let stopped = false;
+  const beep = (freqs: number[], ms: number) => {
+    const g = ctx.createGain();
+    g.gain.value = 0.06;
+    g.connect(ctx.destination);
+    const oscs = freqs.map((f) => { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(); return o; });
+    setTimeout(() => oscs.forEach((o) => o.stop()), ms);
+  };
+  const cycle = () => {
+    if (stopped) return;
+    if (pattern === 'ring') { beep([523, 659], 350); setTimeout(() => !stopped && beep([523, 659], 350), 500); }
+    else beep([440, 480], 1500);
+  };
+  cycle();
+  const t = setInterval(cycle, pattern === 'ring' ? 2200 : 4000);
+  const max = setTimeout(() => stop(), 60_000);
+  const stop = () => { if (stopped) return; stopped = true; clearInterval(t); clearTimeout(max); void ctx.close().catch(() => {}); };
+  return stop;
+}
+
+let iceCache: RTCIceServer[] | null = null;
+async function iceServers() {
+  if (!iceCache) iceCache = (await get<{ iceServers: RTCIceServer[] }>('/calls/config').catch(() => ({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }))).iceServers;
+  return iceCache;
+}
+
+const permissionText = (e: unknown) =>
+  e instanceof Error && /permission|notallowed/i.test(`${e.name} ${e.message}`) ? 'Allow microphone and camera access to make calls' : null;
+
+export function CallProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  const toast = useToast();
+
+  // ═════════════ 1:1 calls ═════════════
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [call, setCall] = useState<DirectCall | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [remoteVideo, setRemoteVideo] = useState(false);
+  const [speaker, setSpeakerState] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [endText, setEndText] = useState('');
+  const [minimized, setMinimized] = useState(false);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const pc = useRef<RTCPeerConnection | null>(null);
+  const local = useRef<MediaStream | null>(null);
+  const remote = useRef<MediaStream | null>(null);
+  const pendingIce = useRef<RTCIceCandidateInit[]>([]);
+  const stopTone = useRef<() => void>(() => {});
+  const callRef = useRef<DirectCall | null>(null);
+  const groupRef = useRef<ActiveGroup | null>(null);
+  const startedAt = useRef(0);
+  const phaseRef = useRef<Phase>('idle');
+  const setPhaseBoth = (p: Phase) => { phaseRef.current = p; setPhase(p); };
+  const updateCall = (next: DirectCall | null) => { callRef.current = next; setCall(next); };
+
+  const setSpeaker = (on: boolean) => { setSpeakerState(on); rtc.setSpeaker(on); };
+
+  const cleanup = useCallback(() => {
+    stopTone.current();
+    pc.current?.close();
+    pc.current = null;
+    local.current?.getTracks().forEach((t) => t.stop());
+    local.current = null;
+    remote.current = null;
+    pendingIce.current = [];
+    setLocalStream(null);
+    setRemoteStream(null);
+    setMuted(false);
+    setCameraOn(false);
+    setRemoteVideo(false);
+    setMinimized(false);
+    rtc.audioStop();
+  }, []);
+
+  const finish = useCallback((text: string) => {
+    cleanup();
+    setEndText(text);
+    setPhaseBoth('ended');
+    setTimeout(() => { setPhaseBoth('idle'); updateCall(null); setElapsed(0); }, 1600);
+  }, [cleanup]);
+
+  const signal = (data: Signal) => {
+    const c = callRef.current;
+    if (c?.callId) getSocket().emit('call:signal', { callId: c.callId, data });
+  };
+
+  const getMedia = async (kind: Kind) => {
+    const s = await rtc.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: kind === 'video' ? { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } : false });
+    local.current = s;
+    setLocalStream(s);
+    setCameraOn(kind === 'video');
+    return s;
+  };
+
+  const createPc = async () => {
+    const conn = new rtc.PeerConnection({ iceServers: await iceServers() });
+    pc.current = conn;
+    const rs = new rtc.MediaStream();
+    remote.current = rs;
+    setRemoteStream(rs);
+    local.current?.getTracks().forEach((t) => conn.addTrack(t, local.current!));
+    conn.addEventListener('icecandidate', (e: RTCPeerConnectionIceEvent) => { if (e.candidate) signal({ type: 'ice', candidate: e.candidate.toJSON() }); });
+    conn.addEventListener('track', (e: RTCTrackEvent) => {
+      rs.addTrack(e.track);
+      if (e.track.kind === 'video') setRemoteVideo(true);
+      // new object so the views re-attach
+      setRemoteStream(rs);
+    });
+    conn.addEventListener('connectionstatechange', () => {
+      if (conn.connectionState === 'connected') {
+        stopTone.current();
+        if (!startedAt.current) startedAt.current = Date.now();
+        setPhaseBoth('active');
+      }
+      if (conn.connectionState === 'failed') {
+        toast('Call connection failed — try Wi-Fi or mobile data', 'error');
+        const c = callRef.current;
+        if (c?.callId) getSocket().emit('call:end', { callId: c.callId });
+      }
+    });
+    return conn;
+  };
+
+  const flushIce = async () => {
+    for (const c of pendingIce.current) await pc.current?.addIceCandidate(c).catch(() => {});
+    pendingIce.current = [];
+  };
+
+  const ensureAvailable = () => {
+    if (rtc.available) return true;
+    Alert.alert('Calls', rtc.unavailableReason);
+    return false;
+  };
+
+  const startCall = useCallback(async (conversationId: string, peer: CallUser, kind: Kind) => {
+    if (callRef.current || groupRef.current) return toast("You're already in a call");
+    if (!ensureAvailable()) return;
+    try {
+      updateCall({ callId: null, conversationId, peer, kind, direction: 'out' });
+      setPhaseBoth('outgoing');
+      startedAt.current = 0;
+      rtc.audioStart(kind);
+      setSpeakerState(kind === 'video');
+      await getMedia(kind);
+      const r = await new Promise<{ callId?: string; error?: string }>((res) => getSocket().emit('call:invite', { conversationId, kind }, res));
+      if (r.error || !r.callId) return finish(r.error ?? 'Call failed');
+      const cur = callRef.current as DirectCall | null;
+      if (cur) updateCall({ ...cur, callId: r.callId });
+      stopTone.current = startRing('ringback');
+    } catch (e) {
+      finish(permissionText(e) ?? "Couldn't start the call");
+    }
+  }, [finish]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const accept = async () => {
+    const c = callRef.current;
+    if (!c?.callId) return;
+    stopTone.current();
+    if (!ensureAvailable()) { getSocket().emit('call:reject', { callId: c.callId }); return finish('Call declined'); }
+    try {
+      setPhaseBoth('connecting');
+      rtc.audioStart(c.kind);
+      setSpeakerState(c.kind === 'video');
+      await getMedia(c.kind);
+      await createPc();
+      getSocket().emit('call:accept', { callId: c.callId });
+    } catch (e) {
+      getSocket().emit('call:reject', { callId: c.callId });
+      finish(permissionText(e) ?? "Couldn't join the call");
+    }
+  };
+  const decline = () => {
+    const c = callRef.current;
+    if (c?.callId) getSocket().emit('call:reject', { callId: c.callId });
+    finish('Call declined');
+  };
+  const hangUp = () => {
+    const c = callRef.current;
+    if (c?.callId) getSocket().emit('call:end', { callId: c.callId });
+    else finish('Call cancelled');
+  };
+  const toggleMute = () => {
+    const next = !muted;
+    local.current?.getAudioTracks().forEach((t) => (t.enabled = !next));
+    setMuted(next);
+  };
+  const toggleCamera = async () => {
+    const conn = pc.current;
+    const existing = local.current?.getVideoTracks()[0];
+    if (existing) {
+      existing.enabled = !existing.enabled;
+      setCameraOn(existing.enabled);
+      signal({ type: 'camera', on: existing.enabled });
+      return;
+    }
+    try {
+      const v = await rtc.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } });
+      const track = v.getVideoTracks()[0];
+      local.current?.addTrack(track);
+      setLocalStream(local.current);
+      setCameraOn(true);
+      if (conn) {
+        // Voice call → video: add the track and renegotiate
+        conn.addTrack(track, local.current!);
+        const offer = await conn.createOffer({});
+        await conn.setLocalDescription(offer);
+        signal({ type: 'offer', sdp: offer });
+      }
+      signal({ type: 'camera', on: true });
+      setSpeaker(true);
+    } catch {
+      toast("Couldn't turn on the camera", 'error');
+    }
+  };
+  const flipCamera = () => {
+    const t = local.current?.getVideoTracks()[0];
+    if (t) rtc.switchCamera(t);
+  };
+
+  // ═════════════ Group calls (mesh) ═════════════
+  const [active, setActiveState] = useState<ActiveGroup | null>(null);
+  const [ring, setRing] = useState<Ring | null>(null);
+  const [tiles, setTiles] = useState<Record<string, Tile>>({});
+  const [groupCalls, setGroupCalls] = useState<Record<string, GroupCallState | null>>({});
+  const [gMuted, setGMuted] = useState(false);
+  const [gCamera, setGCamera] = useState(false);
+  const [gLocal, setGLocal] = useState<MediaStream | null>(null);
+  const [gElapsed, setGElapsed] = useState(0);
+  const [gMin, setGMin] = useState(false);
+  const [gLive, setGLive] = useState(false);
+  const gLocalRef = useRef<MediaStream | null>(null);
+  const peers = useRef(new Map<string, { pc: RTCPeerConnection; stream: MediaStream; pendingIce: RTCIceCandidateInit[] }>());
+  const gStarted = useRef(0);
+  const gStopTone = useRef<() => void>(() => {});
+  const groupCallsRef = useRef(groupCalls);
+  useEffect(() => { groupCallsRef.current = groupCalls; }, [groupCalls]);
+  const setActive = (a: ActiveGroup | null) => { groupRef.current = a; setActiveState(a); };
+  const patchTile = (id: string, fn: (t: Tile) => Tile) => setTiles((all) => (all[id] ? { ...all, [id]: fn(all[id]) } : all));
+  const gSignal = (to: string, data: Signal) => {
+    const a = groupRef.current;
+    if (a) getSocket().emit('gcall:signal', { callId: a.callId, to, data });
+  };
+
+  const connectTo = async (u: CallUser) => {
+    const existing = peers.current.get(u.id);
+    if (existing) return existing;
+    const conn = new rtc.PeerConnection({ iceServers: await iceServers() });
+    const stream = new rtc.MediaStream();
+    const entry = { pc: conn, stream, pendingIce: [] as RTCIceCandidateInit[] };
+    peers.current.set(u.id, entry);
+    gLocalRef.current?.getTracks().forEach((t) => conn.addTrack(t, gLocalRef.current!));
+    conn.addEventListener('icecandidate', (e: RTCPeerConnectionIceEvent) => { if (e.candidate) gSignal(u.id, { type: 'ice', candidate: e.candidate.toJSON() }); });
+    conn.addEventListener('track', (e: RTCTrackEvent) => {
+      stream.addTrack(e.track);
+      setTiles((all) => (all[u.id] ? { ...all, [u.id]: { ...all[u.id], stream, video: all[u.id].video || e.track.kind === 'video' } } : all));
+    });
+    conn.addEventListener('connectionstatechange', () => {
+      if (conn.connectionState === 'connected') {
+        gStopTone.current();
+        patchTile(u.id, (t) => ({ ...t, connected: true }));
+        if (!gStarted.current) { gStarted.current = Date.now(); setGLive(true); }
+        gSignal(u.id, { type: 'state', muted: !gLocalRef.current?.getAudioTracks()[0]?.enabled, video: !!gLocalRef.current?.getVideoTracks()[0]?.enabled });
+      }
+    });
+    setTiles((all) => ({ ...all, [u.id]: all[u.id] ?? { user: u, stream, video: false, muted: false, connected: false } }));
+    return entry;
+  };
+  const dropPeer = (id: string) => {
+    peers.current.get(id)?.pc.close();
+    peers.current.delete(id);
+    setTiles((all) => { const next = { ...all }; delete next[id]; return next; });
+  };
+  const gCleanup = useCallback(() => {
+    gStopTone.current();
+    peers.current.forEach((p) => p.pc.close());
+    peers.current.clear();
+    gLocalRef.current?.getTracks().forEach((t) => t.stop());
+    gLocalRef.current = null;
+    setGLocal(null);
+    setTiles({});
+    setGMuted(false);
+    setGCamera(false);
+    setGMin(false);
+    setGElapsed(0);
+    gStarted.current = 0;
+    setGLive(false);
+    groupRef.current = null;
+    setActiveState(null);
+    rtc.audioStop();
+  }, []);
+
+  const begin = async (emitName: 'gcall:start' | 'gcall:join', payload: object, title: string, kind: Kind) => {
+    if (groupRef.current || callRef.current) return toast("You're already in a call");
+    if (!ensureAvailable()) return;
+    try {
+      gStopTone.current();
+      setRing(null);
+      setActive({ callId: '', conversationId: '', kind, title });
+      rtc.audioStart(kind);
+      setSpeakerState(kind === 'video');
+      const s = await rtc.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: kind === 'video' ? { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } : false });
+      gLocalRef.current = s;
+      setGLocal(s);
+      setGCamera(kind === 'video');
+      const r = await new Promise<Ack>((res) => getSocket().emit(emitName, payload, res));
+      if (r.error || !r.callId || !r.conversationId || !r.kind) {
+        gCleanup();
+        return toast(r.error ?? "Couldn't join the call", 'error');
+      }
+      setActive({ callId: r.callId, conversationId: r.conversationId, kind: r.kind, title });
+      for (const u of r.participants ?? []) {
+        const { pc: conn } = await connectTo(u);
+        const offer = await conn.createOffer({});
+        await conn.setLocalDescription(offer);
+        gSignal(u.id, { type: 'offer', sdp: offer });
+      }
+    } catch (e) {
+      gCleanup();
+      toast(permissionText(e) ?? "Couldn't join the call", 'error');
+    }
+  };
+  const startGroup = useCallback((conversationId: string, title: string, kind: Kind) => void begin('gcall:start', { conversationId, kind }, title, kind), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const joinGroup = useCallback((callId: string, _c: string, title: string, kind: Kind) => void begin('gcall:join', { callId }, title, kind), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const leaveGroup = () => {
+    const a = groupRef.current;
+    if (a?.callId) getSocket().emit('gcall:leave', { callId: a.callId });
+    gCleanup();
+  };
+  const watchGroup = useCallback((conversationId: string) => {
+    getSocket().emit('gcall:status', { conversationId }, (r: Ack) =>
+      setGroupCalls((all) => ({ ...all, [conversationId]: r.callId ? { callId: r.callId, kind: r.kind!, participants: r.participants ?? [] } : null })),
+    );
+  }, []);
+  const broadcast = (patch: { muted?: boolean; video?: boolean }) => {
+    const base = { muted: !gLocalRef.current?.getAudioTracks()[0]?.enabled, video: !!gLocalRef.current?.getVideoTracks()[0]?.enabled };
+    peers.current.forEach((_p, id) => gSignal(id, { type: 'state', ...base, ...patch }));
+  };
+  const gToggleMute = () => {
+    const next = !gMuted;
+    gLocalRef.current?.getAudioTracks().forEach((t) => (t.enabled = !next));
+    setGMuted(next);
+    broadcast({ muted: next });
+  };
+  const gToggleCamera = async () => {
+    const existing = gLocalRef.current?.getVideoTracks()[0];
+    if (existing) {
+      existing.enabled = !existing.enabled;
+      setGCamera(existing.enabled);
+      broadcast({ video: existing.enabled });
+      return;
+    }
+    try {
+      const v = await rtc.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } });
+      const track = v.getVideoTracks()[0];
+      gLocalRef.current?.addTrack(track);
+      setGLocal(gLocalRef.current);
+      setGCamera(true);
+      for (const [id, p] of peers.current) {
+        p.pc.addTrack(track, gLocalRef.current!);
+        const offer = await p.pc.createOffer({});
+        await p.pc.setLocalDescription(offer);
+        gSignal(id, { type: 'offer', sdp: offer });
+      }
+      broadcast({ video: true });
+    } catch {
+      toast("Couldn't turn on the camera", 'error');
+    }
+  };
+  const gFlip = () => {
+    const t = gLocalRef.current?.getVideoTracks()[0];
+    if (t) rtc.switchCamera(t);
+  };
+
+  // ═════════════ socket events ═════════════
+  useEffect(() => {
+    if (!user) return;
+    const s = getSocket();
+    // 1:1
+    const onIncoming = (p: { callId: string; conversationId: string; kind: Kind; from: CallUser }) => {
+      if (callRef.current || groupRef.current) return;
+      startedAt.current = 0;
+      updateCall({ callId: p.callId, conversationId: p.conversationId, peer: p.from, kind: p.kind, direction: 'in' });
+      setPhaseBoth('incoming');
+      stopTone.current = startRing('ring');
+    };
+    const onAccepted = async ({ callId }: { callId: string }) => {
+      if (callRef.current?.callId !== callId) return;
+      stopTone.current();
+      setPhaseBoth('connecting');
+      const conn = await createPc();
+      const offer = await conn.createOffer({});
+      await conn.setLocalDescription(offer);
+      signal({ type: 'offer', sdp: offer });
+    };
+    const onSignal = async ({ callId, data }: { callId: string; data: Signal }) => {
+      if (callRef.current?.callId !== callId) return;
+      if (data.type === 'camera') { setRemoteVideo(!!data.on); return; }
+      if (data.type === 'screen') { if (data.on) setRemoteVideo(true); return; }
+      const conn = pc.current;
+      if (!conn) return;
+      if (data.type === 'offer' && data.sdp) {
+        await conn.setRemoteDescription(data.sdp);
+        await flushIce();
+        const answer = await conn.createAnswer();
+        await conn.setLocalDescription(answer);
+        signal({ type: 'answer', sdp: answer });
+      } else if (data.type === 'answer' && data.sdp) {
+        await conn.setRemoteDescription(data.sdp);
+        await flushIce();
+      } else if (data.type === 'ice' && data.candidate) {
+        if (conn.remoteDescription) await conn.addIceCandidate(data.candidate).catch(() => {});
+        else pendingIce.current.push(data.candidate);
+      }
+    };
+    const onEnded = ({ callId, reason, duration }: { callId: string; reason: string; duration: number }) => {
+      if (callRef.current?.callId !== callId) return;
+      const out = callRef.current.direction === 'out';
+      finish(reason === 'ended' ? `Call ended · ${fmt(duration)}` : reason === 'declined' ? (out ? 'Call declined' : 'Call ended') : reason === 'busy' ? 'User is busy' : out ? 'No answer' : 'Missed call');
+    };
+    const onHandled = ({ callId, by }: { callId: string; by: string }) => {
+      if (callRef.current?.callId === callId && by !== s.id && phaseRef.current === 'incoming') { cleanup(); setPhaseBoth('idle'); updateCall(null); }
+    };
+    // group
+    const onRing = (r: Ring) => {
+      if (groupRef.current || callRef.current) return;
+      setRing(r);
+      gStopTone.current();
+      gStopTone.current = startRing('ring');
+      setTimeout(() => setRing((cur) => { if (cur?.callId === r.callId) { gStopTone.current(); return null; } return cur; }), 45_000);
+    };
+    const onGHandled = ({ callId, by }: { callId: string; by: string }) => {
+      if (by === s.id) return;
+      setRing((cur) => { if (cur?.callId === callId) { gStopTone.current(); return null; } return cur; });
+    };
+    const onState = (p: { conversationId: string; callId: string | null; kind?: Kind; participants?: CallUser[] }) => {
+      setGroupCalls((all) => ({ ...all, [p.conversationId]: p.callId ? { callId: p.callId, kind: p.kind!, participants: p.participants ?? [] } : null }));
+      if (!p.callId) setRing((cur) => { if (cur?.conversationId === p.conversationId) { gStopTone.current(); return null; } return cur; });
+    };
+    const onPeerJoined = async ({ callId, user: u }: { callId: string; user: CallUser }) => {
+      if (groupRef.current?.callId === callId) await connectTo(u);
+    };
+    const onPeerLeft = ({ callId, userId }: { callId: string; userId: string }) => {
+      if (groupRef.current?.callId === callId) dropPeer(userId);
+    };
+    const onGSignal = async ({ callId, from, data }: { callId: string; from: string; data: Signal }) => {
+      const a = groupRef.current;
+      if (a?.callId !== callId) return;
+      if (data.type === 'state') { patchTile(from, (t) => ({ ...t, muted: !!data.muted, video: !!data.video || !!data.screen })); return; }
+      let entry = peers.current.get(from);
+      if (!entry && data.type === 'offer') {
+        const info = groupCallsRef.current[a.conversationId]?.participants.find((p) => p.id === from);
+        entry = await connectTo(info ?? { id: from, displayName: 'Member', avatarUrl: null });
+      }
+      if (!entry) return;
+      const conn = entry.pc;
+      if (data.type === 'offer' && data.sdp) {
+        await conn.setRemoteDescription(data.sdp);
+        for (const c of entry.pendingIce.splice(0)) await conn.addIceCandidate(c).catch(() => {});
+        const answer = await conn.createAnswer();
+        await conn.setLocalDescription(answer);
+        gSignal(from, { type: 'answer', sdp: answer });
+      } else if (data.type === 'answer' && data.sdp) {
+        await conn.setRemoteDescription(data.sdp);
+        for (const c of entry.pendingIce.splice(0)) await conn.addIceCandidate(c).catch(() => {});
+      } else if (data.type === 'ice' && data.candidate) {
+        if (conn.remoteDescription) await conn.addIceCandidate(data.candidate).catch(() => {});
+        else entry.pendingIce.push(data.candidate);
+      }
+    };
+    const onGEnded = ({ callId }: { callId: string }) => {
+      if (groupRef.current?.callId === callId) { gCleanup(); toast('Call ended'); }
+    };
+    s.on('call:incoming', onIncoming);
+    s.on('call:accepted', onAccepted);
+    s.on('call:signal', onSignal);
+    s.on('call:ended', onEnded);
+    s.on('call:handled', onHandled);
+    s.on('gcall:ring', onRing);
+    s.on('gcall:handled', onGHandled);
+    s.on('gcall:state', onState);
+    s.on('gcall:peer-joined', onPeerJoined);
+    s.on('gcall:peer-left', onPeerLeft);
+    s.on('gcall:signal', onGSignal);
+    s.on('gcall:ended', onGEnded);
+    return () => {
+      s.off('call:incoming', onIncoming); s.off('call:accepted', onAccepted); s.off('call:signal', onSignal); s.off('call:ended', onEnded); s.off('call:handled', onHandled);
+      s.off('gcall:ring', onRing); s.off('gcall:handled', onGHandled); s.off('gcall:state', onState); s.off('gcall:peer-joined', onPeerJoined);
+      s.off('gcall:peer-left', onPeerLeft); s.off('gcall:signal', onGSignal); s.off('gcall:ended', onGEnded);
+    };
+  }, [user, finish, cleanup, gCleanup]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Stuck connecting → give up after 30 s
+  useEffect(() => {
+    if (phase !== 'connecting') return;
+    const t = setTimeout(() => {
+      toast("Couldn't connect the call — one of you may be on a network that blocks calls", 'error');
+      const c = callRef.current;
+      if (c?.callId) getSocket().emit('call:end', { callId: c.callId });
+      else finish("Couldn't connect");
+    }, 30_000);
+    return () => clearTimeout(t);
+  }, [phase, finish]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Timers
+  useEffect(() => {
+    if (phase !== 'active') return;
+    const t = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt.current) / 1000)), 500);
+    return () => clearInterval(t);
+  }, [phase]);
+  useEffect(() => {
+    if (!active?.callId) return;
+    const t = setInterval(() => gStarted.current && setGElapsed(Math.floor((Date.now() - gStarted.current) / 1000)), 500);
+    return () => clearInterval(t);
+  }, [active?.callId]);
+
+  // Signed out mid-call → hang up
+  useEffect(() => {
+    if (user) return;
+    if (callRef.current) hangUp();
+    if (groupRef.current) leaveGroup();
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep the socket alive while the app is in the background during a call
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active' && !getSocket().connected) getSocket().connect();
+    });
+    return () => sub.remove();
+  }, []);
+
+  const busy = phase !== 'idle' || !!active;
+
+  return (
+    <CallCtx.Provider value={{ startCall, startGroup, joinGroup, groupCalls, watchGroup, busy }}>
+      {children}
+      {phase === 'incoming' && call && (
+        <IncomingBanner name={call.peer.displayName} avatarUrl={call.peer.avatarUrl} kind={call.kind} group={false} onAccept={accept} onDecline={decline} />
+      )}
+      {ring && !active && (
+        <IncomingBanner
+          name={ring.title ?? 'Group call'}
+          subtitle={`${ring.from.displayName} started a ${ring.kind === 'video' ? 'video' : 'voice'} call`}
+          avatarUrl={ring.from.avatarUrl}
+          kind={ring.kind}
+          group
+          onAccept={() => joinGroup(ring.callId, ring.conversationId, ring.title ?? 'Group call', ring.kind)}
+          onDecline={() => { getSocket().emit('gcall:decline', { callId: ring.callId }); gStopTone.current(); setRing(null); }}
+        />
+      )}
+      {phase !== 'idle' && phase !== 'incoming' && call && (
+        <CallScreen
+          call={call}
+          phase={phase}
+          status={phase === 'outgoing' ? (call.callId ? 'Ringing…' : 'Calling…') : phase === 'connecting' ? 'Connecting…' : phase === 'active' ? fmt(elapsed) : endText}
+          localStream={localStream}
+          remoteStream={remoteStream}
+          remoteVideo={remoteVideo && phase === 'active'}
+          cameraOn={cameraOn}
+          muted={muted}
+          speaker={speaker}
+          minimized={minimized}
+          onMinimize={setMinimized}
+          onMute={toggleMute}
+          onCamera={() => void toggleCamera()}
+          onFlip={flipCamera}
+          onSpeaker={() => setSpeaker(!speaker)}
+          onHangUp={hangUp}
+        />
+      )}
+      {active && (
+        <GroupCallScreen
+          title={active.title}
+          connecting={!active.callId}
+          elapsed={gLive ? fmt(gElapsed) : Object.keys(tiles).length ? 'Connecting…' : 'Waiting for others to join…'}
+          tiles={Object.values(tiles)}
+          localStream={gLocal}
+          me={user ? { id: user.id, displayName: user.displayName, avatarUrl: user.avatarUrl } : null}
+          cameraOn={gCamera}
+          muted={gMuted}
+          speaker={speaker}
+          minimized={gMin}
+          onMinimize={setGMin}
+          onMute={gToggleMute}
+          onCamera={() => void gToggleCamera()}
+          onFlip={gFlip}
+          onSpeaker={() => setSpeaker(!speaker)}
+          onLeave={leaveGroup}
+        />
+      )}
+    </CallCtx.Provider>
+  );
+}

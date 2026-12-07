@@ -1,0 +1,245 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { Mic, MicOff, Minimize2, Phone, PhoneOff, SwitchCamera, Users, Video, VideoOff, Volume2, VolumeX } from 'lucide-react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { rtc } from '@/lib/rtc';
+import type { CallUser, DirectCall, Phase, Tile } from '@/providers/calls';
+import { Avatar } from './ui';
+
+const BG: [string, string, string] = ['#1e1b4b', '#0f172a', '#042f2e'];
+
+function CtrlBtn({ icon, label, onPress, active, danger, size = 60 }: { icon: ReactNode; label?: string; onPress: () => void; active?: boolean; danger?: boolean; size?: number }) {
+  return (
+    <View style={{ alignItems: 'center', gap: 6 }}>
+      <Pressable
+        onPress={onPress}
+        accessibilityLabel={label}
+        style={({ pressed }) => ({
+          width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1,
+          backgroundColor: danger ? '#ef4444' : active ? '#fff' : 'rgba(255,255,255,0.16)',
+        })}
+      >
+        {icon}
+      </Pressable>
+      {!!label && <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11 }}>{label}</Text>}
+    </View>
+  );
+}
+
+function Pulse({ children, on }: { children: ReactNode; on: boolean }) {
+  const [v] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!on) return;
+    const a = Animated.loop(Animated.timing(v, { toValue: 1, duration: 1600, easing: Easing.out(Easing.ease), useNativeDriver: Platform.OS !== 'web' }));
+    a.start();
+    return () => a.stop();
+  }, [on, v]);
+  return (
+    <View style={{ alignItems: 'center', justifyContent: 'center' }}>
+      {on && (
+        <Animated.View
+          style={{
+            position: 'absolute', width: 132, height: 132, borderRadius: 66, backgroundColor: 'rgba(255,255,255,0.25)',
+            transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.6] }) }],
+            opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.6, 0] }),
+          }}
+        />
+      )}
+      {children}
+    </View>
+  );
+}
+
+/** Small floating pill shown while a call is minimized. */
+function MiniPill({ title, status, onExpand, onHangUp }: { title: string; status: string; onExpand: () => void; onHangUp: () => void }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: insets.top + 64, left: 12, right: 12, alignItems: 'center', zIndex: 1000 }}>
+      <Pressable onPress={onExpand} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#16a34a', borderRadius: 26, paddingLeft: 16, paddingRight: 6, paddingVertical: 6, elevation: 8, shadowColor: '#000', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } }}>
+        <Phone size={16} color="#fff" />
+        <View style={{ maxWidth: 200 }}>
+          <Text numberOfLines={1} style={{ color: '#fff', fontWeight: '700' }}>{title}</Text>
+          <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11 }}>{status} · tap to return</Text>
+        </View>
+        <Pressable onPress={onHangUp} hitSlop={6} style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#ef4444', alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Hang up">
+          <PhoneOff size={18} color="#fff" />
+        </Pressable>
+      </Pressable>
+    </View>
+  );
+}
+
+export function IncomingBanner({ name, subtitle, avatarUrl, kind, group, onAccept, onDecline }: {
+  name: string; subtitle?: string; avatarUrl: string | null; kind: 'audio' | 'video'; group: boolean; onAccept: () => void; onDecline: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={onDecline}>
+      <LinearGradient colors={BG} style={{ flex: 1, paddingTop: insets.top + 60, paddingBottom: insets.bottom + 50, alignItems: 'center', justifyContent: 'space-between' }}>
+        <View style={{ alignItems: 'center', gap: 14 }}>
+          <Pulse on>
+            {group && !avatarUrl ? (
+              <View style={{ width: 110, height: 110, borderRadius: 55, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' }}><Users size={48} color="#fff" /></View>
+            ) : <Avatar uri={avatarUrl} name={name} size={110} />}
+          </Pulse>
+          <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800', marginTop: 16, textAlign: 'center', paddingHorizontal: 24 }}>{name}</Text>
+          <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 15, textAlign: 'center', paddingHorizontal: 24 }}>
+            {subtitle ?? `Incoming ${kind === 'video' ? 'video' : 'voice'} call…`}
+          </Text>
+          {!rtc.available && <Text style={{ color: '#fca5a5', fontSize: 12, textAlign: 'center', paddingHorizontal: 30 }}>{rtc.unavailableReason}</Text>}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 80 }}>
+          <CtrlBtn danger size={70} label="Decline" onPress={onDecline} icon={<PhoneOff size={30} color="#fff" />} />
+          <View style={{ alignItems: 'center', gap: 6 }}>
+            <Pressable onPress={onAccept} accessibilityLabel={group ? 'Join' : 'Accept'} style={({ pressed }) => ({ width: 70, height: 70, borderRadius: 35, backgroundColor: '#22c55e', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}>
+              {kind === 'video' ? <Video size={30} color="#fff" /> : <Phone size={30} color="#fff" />}
+            </Pressable>
+            <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11 }}>{group ? 'Join' : 'Accept'}</Text>
+          </View>
+        </View>
+      </LinearGradient>
+    </Modal>
+  );
+}
+
+type Controls = {
+  cameraOn: boolean; muted: boolean; speaker: boolean;
+  onMute: () => void; onCamera: () => void; onFlip: () => void; onSpeaker: () => void;
+};
+
+function ControlBar({ cameraOn, muted, speaker, onMute, onCamera, onFlip, onSpeaker, onEnd, endLabel }: Controls & { onEnd: () => void; endLabel: string }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-start', paddingHorizontal: 8 }}>
+      {rtc.speakerControl && (
+        <CtrlBtn label={speaker ? 'Speaker' : 'Phone'} active={speaker} onPress={onSpeaker} icon={speaker ? <Volume2 size={26} color="#111" /> : <VolumeX size={26} color="#fff" />} />
+      )}
+      <CtrlBtn label={cameraOn ? 'Camera' : 'Camera off'} active={cameraOn} onPress={onCamera} icon={cameraOn ? <Video size={26} color="#111" /> : <VideoOff size={26} color="#fff" />} />
+      {rtc.canSwitchCamera && cameraOn && <CtrlBtn label="Flip" onPress={onFlip} icon={<SwitchCamera size={26} color="#fff" />} />}
+      <CtrlBtn label={muted ? 'Unmute' : 'Mute'} active={muted} onPress={onMute} icon={muted ? <MicOff size={26} color="#111" /> : <Mic size={26} color="#fff" />} />
+      <CtrlBtn label={endLabel} danger onPress={onEnd} icon={<PhoneOff size={26} color="#fff" />} />
+    </View>
+  );
+}
+
+export function CallScreen({ call, phase, status, localStream, remoteStream, remoteVideo, minimized, onMinimize, onHangUp, ...controls }: Controls & {
+  call: DirectCall; phase: Phase; status: string; localStream: MediaStream | null; remoteStream: MediaStream | null; remoteVideo: boolean;
+  minimized: boolean; onMinimize: (v: boolean) => void; onHangUp: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const showLocal = controls.cameraOn && !!localStream;
+  const ended = phase === 'ended';
+
+  return (
+    <>
+      {/* Remote audio must keep playing while minimized (web preview needs an <audio> element) */}
+      <rtc.RemoteAudio stream={remoteStream} volume={controls.speaker ? 1 : 0.35} />
+      {minimized && !ended && <MiniPill title={call.peer.displayName} status={status} onExpand={() => onMinimize(false)} onHangUp={onHangUp} />}
+      <Modal visible={!minimized || ended} animationType="slide" statusBarTranslucent onRequestClose={() => onMinimize(true)}>
+        <View style={{ flex: 1, backgroundColor: '#000' }}>
+          {remoteVideo && remoteStream ? (
+            <rtc.Video stream={remoteStream} fit="cover" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          ) : (
+            <LinearGradient colors={BG} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+          )}
+          <View style={{ flex: 1, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 28 }}>
+            <View style={{ flexDirection: 'row', paddingHorizontal: 16 }}>
+              {!ended && (
+                <Pressable onPress={() => onMinimize(true)} hitSlop={10} style={{ padding: 8, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.25)' }} accessibilityLabel="Minimize">
+                  <Minimize2 size={20} color="#fff" />
+                </Pressable>
+              )}
+            </View>
+            {remoteVideo ? (
+              <View style={{ alignItems: 'center', marginTop: 4 }}>
+                <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', textShadowColor: '#000', textShadowRadius: 6 }}>{call.peer.displayName}</Text>
+                <Text style={{ color: '#fff', fontSize: 13, textShadowColor: '#000', textShadowRadius: 6 }}>{status}</Text>
+              </View>
+            ) : (
+              <View style={{ alignItems: 'center', marginTop: 50, gap: 12 }}>
+                <Pulse on={phase === 'outgoing' || phase === 'connecting'}>
+                  <Avatar uri={call.peer.avatarUrl} name={call.peer.displayName} size={120} />
+                </Pulse>
+                <Text style={{ color: '#fff', fontSize: 26, fontWeight: '800', marginTop: 16 }}>{call.peer.displayName}</Text>
+                <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 15 }}>{status}</Text>
+              </View>
+            )}
+            <View style={{ flex: 1 }} />
+            {!ended && <ControlBar {...controls} onEnd={onHangUp} endLabel="End" />}
+          </View>
+          {showLocal && (
+            <View style={{ position: 'absolute', right: 16, top: insets.top + 64, width: 110, height: 160, borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', backgroundColor: '#111' }}>
+              <rtc.Video stream={localStream} mirror fit="cover" style={{ width: '100%', height: '100%' }} />
+            </View>
+          )}
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+function GroupTile({ user, stream, video, muted, connected, local, w, h }: { user: CallUser; stream: MediaStream | null; video: boolean; muted: boolean; connected: boolean; local?: boolean; w: number; h: number }) {
+  return (
+    <View style={{ width: w, height: h, borderRadius: 14, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' }}>
+      {video && stream ? (
+        <rtc.Video stream={stream} mirror={local} fit="cover" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      ) : (
+        <Avatar uri={user.avatarUrl} name={user.displayName} size={Math.min(w, h) * 0.4} />
+      )}
+      {!local && <rtc.RemoteAudio stream={stream} />}
+      <View style={{ position: 'absolute', left: 6, bottom: 6, right: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, maxWidth: '100%' }}>
+          {muted && <MicOff size={12} color="#f87171" />}
+          <Text numberOfLines={1} style={{ color: '#fff', fontSize: 12, fontWeight: '600', flexShrink: 1 }}>{local ? 'You' : user.displayName}{!local && !connected ? ' · connecting' : ''}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export function GroupCallScreen({ title, connecting, elapsed, tiles, localStream, me, minimized, onMinimize, onLeave, ...controls }: Controls & {
+  title: string; connecting: boolean; elapsed: string; tiles: Tile[]; localStream: MediaStream | null; me: CallUser | null;
+  minimized: boolean; onMinimize: (v: boolean) => void; onLeave: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const count = tiles.length + 1;
+  const cols = count <= 2 ? 1 : 2;
+  const rows = Math.ceil(count / cols);
+  const gap = 8;
+  const areaH = height - insets.top - insets.bottom - 220;
+  const w = (width - 24 - gap * (cols - 1)) / cols;
+  const h = Math.max(140, Math.min((areaH - gap * (rows - 1)) / rows, w * 1.5));
+
+  return (
+    <>
+      {minimized && (
+        <>
+          {tiles.map((t) => <rtc.RemoteAudio key={t.user.id} stream={t.stream} />)}
+          <MiniPill title={title} status={elapsed} onExpand={() => onMinimize(false)} onHangUp={onLeave} />
+        </>
+      )}
+      <Modal visible={!minimized} animationType="slide" statusBarTranslucent onRequestClose={() => onMinimize(true)}>
+        <LinearGradient colors={BG} style={{ flex: 1, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 24 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, marginBottom: 10 }}>
+            <Pressable onPress={() => onMinimize(true)} hitSlop={10} style={{ padding: 8, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.25)' }} accessibilityLabel="Minimize">
+              <Minimize2 size={20} color="#fff" />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1} style={{ color: '#fff', fontWeight: '800', fontSize: 17 }}>{title}</Text>
+              <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12 }}>{connecting ? 'Starting…' : `${count} in call · ${elapsed}`}</Text>
+            </View>
+          </View>
+          <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap, paddingHorizontal: 12 }}>
+            {me && <GroupTile user={me} stream={localStream} video={controls.cameraOn} muted={controls.muted} connected local w={w} h={h} />}
+            {tiles.map((t) => <GroupTile key={t.user.id} {...t} w={w} h={h} />)}
+          </ScrollView>
+          <View style={{ paddingTop: 12 }}>
+            <ControlBar {...controls} onEnd={onLeave} endLabel="Leave" />
+          </View>
+        </LinearGradient>
+      </Modal>
+    </>
+  );
+}
+

@@ -1,0 +1,44 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+// Native (Android/iOS) WebRTC. react-native-webrtc throws on import when its native code isn't in the build
+// (Expo Go), so it's loaded lazily: calls then show "use the installed app" instead of crashing.
+import { createElement } from 'react';
+import { NativeModules, type StyleProp, type ViewStyle } from 'react-native';
+import type { RtcApi, VideoProps } from './rtc-types';
+
+let webrtc: typeof import('react-native-webrtc') | null = null;
+try {
+  webrtc = require('react-native-webrtc');
+} catch {
+  webrtc = null;
+}
+
+type InCall = { start: (o?: { media?: 'audio' | 'video' }) => void; stop: () => void; setForceSpeakerphoneOn: (on: boolean) => void; setKeepScreenOn: (on: boolean) => void };
+let incall: InCall | null = null;
+if (NativeModules.InCallManager) {
+  try {
+    incall = require('react-native-incall-manager').default as InCall;
+  } catch {
+    incall = null;
+  }
+}
+
+function Video({ stream, mirror, fit = 'cover', style }: VideoProps & { style?: StyleProp<ViewStyle> }) {
+  if (!webrtc || !stream) return null;
+  return createElement(webrtc.RTCView, { streamURL: (stream as unknown as { toURL: () => string }).toURL(), mirror, objectFit: fit, zOrder: mirror ? 1 : 0, style });
+}
+
+export const rtc: RtcApi = {
+  available: !!webrtc,
+  unavailableReason: 'Calls work in the installed DualSphere app (APK / App Store build), not in Expo Go.',
+  PeerConnection: (webrtc?.RTCPeerConnection ?? null) as unknown as RtcApi['PeerConnection'],
+  MediaStream: (webrtc?.MediaStream ?? null) as unknown as RtcApi['MediaStream'],
+  getUserMedia: (c) => webrtc!.mediaDevices.getUserMedia(c as never) as unknown as Promise<MediaStream>,
+  Video,
+  RemoteAudio: () => null, // native plays remote audio by itself
+  audioStart: (kind) => { incall?.start({ media: kind }); incall?.setKeepScreenOn(true); incall?.setForceSpeakerphoneOn(kind === 'video'); },
+  setSpeaker: (on) => incall?.setForceSpeakerphoneOn(on),
+  audioStop: () => { incall?.setKeepScreenOn(false); incall?.stop(); },
+  canSwitchCamera: true,
+  switchCamera: (track) => (track as unknown as { _switchCamera?: () => void })._switchCamera?.(),
+  speakerControl: !!incall,
+};

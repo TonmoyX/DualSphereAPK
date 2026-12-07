@@ -1,25 +1,93 @@
 {
   "expo": {
-    "name": "DSAPK",
-    "slug": "DSAPK",
+    "name": "DualSphere",
+    "slug": "dualsphere",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "scheme": "dualsphere",
+    "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "com.dualsphere.app",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "DualSphere uses your photos so you can add them to posts, stories and messages.",
+        "NSCameraUsageDescription": "DualSphere uses the camera so you can take photos and videos for posts and calls.",
+        "NSMicrophoneUsageDescription": "DualSphere uses the microphone for voice and video calls.",
+        "UIBackgroundModes": [
+          "audio",
+          "voip"
+        ]
+      }
     },
     "android": {
+      "package": "com.dualsphere.app",
+      "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0a0a0f",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-secure-store",
+      "expo-image",
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "DualSphere uses your photos so you can add them to posts, stories and messages.",
+          "cameraPermission": "DualSphere uses the camera so you can take photos for posts and make video calls.",
+          "microphonePermission": "DualSphere uses the microphone for voice and video calls."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "backgroundColor": "#f0f2f5",
+          "dark": {
+            "image": "./assets/splash-icon.png",
+            "backgroundColor": "#0a0a0f"
+          }
+        }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "DualSphere uses the camera for video calls and for taking photos.",
+          "microphonePermission": "DualSphere uses the microphone for voice and video calls."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "DualSphere uses the microphone for voice messages and calls."
+        }
+      ],
+      "expo-asset"
+    ],
+    "experiments": {
+      "typedRoutes": false
     }
   }
 }

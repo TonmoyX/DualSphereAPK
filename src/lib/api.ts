@@ -1,0 +1,140 @@
+import * as SecureStoreNative from 'expo-secure-store';
+import { Platform } from 'react-native';
+
+// expo-secure-store is a no-op on web → the web preview keeps tokens in localStorage instead (native stays in the Keychain/Keystore)
+const SecureStore = Platform.OS === 'web'
+  ? {
+      getItemAsync: async (k: string) => globalThis.localStorage?.getItem(k) ?? null,
+      setItemAsync: async (k: string, v: string) => { globalThis.localStorage?.setItem(k, v); },
+      deleteItemAsync: async (k: string) => { globalThis.localStorage?.removeItem(k); },
+    }
+  : SecureStoreNative;
+
+/** Backend origin. Set EXPO_PUBLIC_API_URL in .env (dev) or eas.json (store builds). */
+export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'https://backend-dualsphere-2.onrender.com').replace(/\/$/, '');
+export const SITE_URL = 'https://dualsphere.onrender.com';
+
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string, public details?: unknown) {
+    super(message);
+  }
+}
+
+// ── Tokens: the app can't use the web's HttpOnly cookies, so the API returns tokens to "X-Client: mobile"
+// requests and we keep them in the device keychain / keystore.
+const ACCESS = 'ds_access';
+const REFRESH = 'ds_refresh';
+let accessToken: string | null = null;
+let refreshToken: string | null = null;
+const listeners = new Set<() => void>();
+
+const bannedListeners = new Set<() => void>();
+/** Called when any request answers 403 BANNED (account suspended while using the app). */
+export const onBanned = (fn: () => void) => {
+  bannedListeners.add(fn);
+  return () => void bannedListeners.delete(fn);
+};
+
+export const getAccessToken = () => accessToken;
+export const hasSession = () => !!refreshToken || !!accessToken;
+/** Called when the session is really over (refresh token rejected). */
+export const onSessionEnded = (fn: () => void) => {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+};
+
+export async function loadTokens() {
+  try {
+    [accessToken, refreshToken] = await Promise.all([SecureStore.getItemAsync(ACCESS), SecureStore.getItemAsync(REFRESH)]);
+  } catch {
+    accessToken = refreshToken = null;
+  }
+}
+async function saveTokens(t: { accessToken?: string; refreshToken?: string }) {
+  if (t.accessToken) { accessToken = t.accessToken; await SecureStore.setItemAsync(ACCESS, t.accessToken).catch(() => {}); }
+  if (t.refreshToken) { refreshToken = t.refreshToken; await SecureStore.setItemAsync(REFRESH, t.refreshToken).catch(() => {}); }
+}
+export async function clearTokens() {
+  accessToken = refreshToken = null;
+  await Promise.all([SecureStore.deleteItemAsync(ACCESS), SecureStore.deleteItemAsync(REFRESH)]).catch(() => {});
+}
+export const currentRefreshToken = () => refreshToken;
+
+type RefreshResult = 'ok' | 'invalid' | 'unreachable';
+let refreshing: Promise<RefreshResult> | null = null;
+
+async function refreshSession(): Promise<RefreshResult> {
+  if (!refreshToken) return 'invalid';
+  refreshing ??= fetch(`${API_URL}/api/v1/auth/refresh`, {
+    method: 'POST',
+    credentials: 'omit',
+    headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile' },
+    body: JSON.stringify({ refreshToken }),
+  })
+    .then(async (r): Promise<RefreshResult> => {
+      if (r.ok) {
+        const data = await r.json().catch(() => null);
+        if (data?.tokens) await saveTokens(data.tokens);
+        return 'ok';
+      }
+      return r.status === 401 || r.status === 403 ? 'invalid' : 'unreachable';
+    })
+    .catch((): RefreshResult => 'unreachable')
+    .finally(() => setTimeout(() => (refreshing = null), 0));
+  return refreshing;
+}
+
+const NO_REFRESH = ['/auth/login', '/auth/refresh', '/auth/logout', '/auth/signup', '/auth/login/mfa'];
+
+type Opts = Omit<RequestInit, 'body'> & { body?: unknown; retry?: boolean };
+
+export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
+  const { body, retry = true, headers, ...rest } = opts;
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}/api/v1${path}`, {
+      ...rest,
+      credentials: 'omit',
+      headers: {
+        'X-Client': 'mobile',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(headers as Record<string, string> | undefined),
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', "Can't reach DualSphere — check your connection");
+  }
+
+  if (retry && !NO_REFRESH.includes(path) && res.status === 401 && refreshToken) {
+    const r = await refreshSession();
+    if (r === 'ok') return api<T>(path, { ...opts, retry: false });
+    if (r === 'invalid') { await clearTokens(); listeners.forEach((fn) => fn()); }
+    else throw new ApiError(503, 'SERVER_UNREACHABLE', "Can't reach the server right now — try again in a moment");
+  }
+
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    if (res.status === 403 && data?.error?.code === 'BANNED') bannedListeners.forEach((fn) => fn());
+    throw new ApiError(res.status, data?.error?.code ?? 'HTTP_ERROR', data?.error?.message ?? `Request failed (${res.status})`, data?.error?.details);
+  }
+  if (res.status === 204) return undefined as T;
+  const data = await res.json();
+  if (data && typeof data === 'object' && 'tokens' in data) {
+    await saveTokens(data.tokens);
+    delete data.tokens;
+  }
+  return data as T;
+}
+
+export const get = <T>(path: string) => api<T>(path);
+export const post = <T>(path: string, body?: unknown) => api<T>(path, { method: 'POST', body: body ?? {} });
+export const put = <T>(path: string, body?: unknown) => api<T>(path, { method: 'PUT', body: body ?? {} });
+export const patch = <T>(path: string, body?: unknown) => api<T>(path, { method: 'PATCH', body: body ?? {} });
+export const del = <T>(path: string, body?: unknown) => api<T>(path, { method: 'DELETE', body });
+
+export function errorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return 'Something went wrong';
+}

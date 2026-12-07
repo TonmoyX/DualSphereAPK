@@ -1,0 +1,102 @@
+import { Image } from 'expo-image';
+import { X } from 'lucide-react-native';
+import { useState } from 'react';
+import { Dimensions, FlatList, Modal, Pressable, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { Media } from '@/lib/types';
+import { FeedVideo, mediaBox } from './video';
+
+function SingleImage({ uri, width, onPress }: { uri: string; width: number; onPress: () => void }) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const box = mediaBox(width, size ?? { width: 1, height: 1 });
+  return (
+    <Pressable onPress={onPress} style={{ width, height: box.height, backgroundColor: '#111' }}>
+      <Image
+        source={{ uri }}
+        style={{ flex: 1 }}
+        contentFit={box.clamped ? 'cover' : 'contain'}
+        transition={150}
+        onLoad={(e) => setSize({ width: e.source.width, height: e.source.height })}
+      />
+    </Pressable>
+  );
+}
+
+/** Post media, edge to edge like the web feed: 1 = full, 2+ = grid, "+N" on the 4th. Tap an image for full screen. */
+export function MediaGrid({ media }: { media: Media[] }) {
+  const [viewer, setViewer] = useState<number | null>(null);
+  // Real width of the card (feed cards are inset from the screen edges); screen width until measured
+  const [measured, setMeasured] = useState(0);
+  if (!media.length) return null;
+  const n = media.length;
+  const W = measured || Dimensions.get('window').width;
+  const shown = media.slice(0, 4);
+  const images = media.filter((m) => m.type === 'image');
+
+  const tile = (m: Media, i: number, w: number, h: number) => (
+    <View key={m.url + i} style={{ width: w, height: h, backgroundColor: '#111' }}>
+      {m.type === 'video' ? (
+        <FeedVideo uri={m.url} style={{ width: w, height: h }} />
+      ) : (
+        <Pressable onPress={() => setViewer(Math.max(0, images.indexOf(m)))} style={{ flex: 1 }}>
+          <Image source={{ uri: m.url }} style={{ flex: 1 }} contentFit={n === 1 ? 'contain' : 'cover'} transition={150} />
+        </Pressable>
+      )}
+      {i === 3 && n > 4 && (
+        <Pressable onPress={() => setViewer(3)} style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#fff', fontSize: 28, fontWeight: '800' }}>+{n - 4}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+
+  let body;
+  // One item: the box follows the photo/video's own shape (no black bars above/below)
+  if (n === 1) body = media[0].type === 'video'
+    ? <FeedVideo uri={media[0].url} autoWidth={W} />
+    : <SingleImage uri={media[0].url} width={W} onPress={() => setViewer(0)} />;
+  else if (n === 2) body = <View style={{ flexDirection: 'row', gap: 2 }}>{shown.map((m, i) => tile(m, i, (W - 2) / 2, (W - 2) / 2))}</View>;
+  else if (n === 3)
+    body = (
+      <View style={{ flexDirection: 'row', gap: 2 }}>
+        {tile(shown[0], 0, (W - 2) / 2, W)}
+        <View style={{ gap: 2 }}>{shown.slice(1).map((m, i) => tile(m, i + 1, (W - 2) / 2, (W - 2) / 2))}</View>
+      </View>
+    );
+  else
+    body = (
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 2 }}>
+        {shown.map((m, i) => tile(m, i, (W - 2) / 2, (W - 2) / 2))}
+      </View>
+    );
+
+  return (
+    <>
+      <View onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== measured) setMeasured(w); }}>{body}</View>
+      <ImageViewer images={images} index={viewer} onClose={() => setViewer(null)} />
+    </>
+  );
+}
+
+export function ImageViewer({ images, index, onClose }: { images: Media[]; index: number | null; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { width: W, height: H } = Dimensions.get('window');
+  return (
+    <Modal visible={index !== null} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+      <View style={{ flex: 1, backgroundColor: '#000' }}>
+        <FlatList
+          data={images}
+          horizontal
+          pagingEnabled
+          initialScrollIndex={index ?? 0}
+          getItemLayout={(_d, i) => ({ length: W, offset: W * i, index: i })}
+          keyExtractor={(m, i) => m.url + i}
+          renderItem={({ item }) => <Image source={{ uri: item.url }} style={{ width: W, height: H }} contentFit="contain" />}
+        />
+        <Pressable onPress={onClose} hitSlop={12} style={{ position: 'absolute', top: insets.top + 8, right: 16, padding: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)' }}>
+          <X size={24} color="#fff" />
+        </Pressable>
+      </View>
+    </Modal>
+  );
+}

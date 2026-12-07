@@ -101,7 +101,8 @@
           "color": "#7c6cf0",
           "defaultChannel": "default"
         }
-      ]
+      ],
+      "./plugins/with-call-service.js"
     ],
     "experiments": {
       "typedRoutes": false

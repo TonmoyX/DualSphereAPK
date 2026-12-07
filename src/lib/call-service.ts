@@ -1,0 +1,127 @@
+import * as IntentLauncher from 'expo-intent-launcher';
+import * as Notifications from 'expo-notifications';
+import { AndroidNotificationPriority } from 'expo-notifications';
+import * as SecureStore from 'expo-secure-store';
+import { AppState, Platform } from 'react-native';
+import BackgroundService from 'react-native-background-actions';
+import { CALL_CATEGORY, CALL_CHANNEL, dismissCallNotifications, registerForPush } from './push';
+import { getSocket } from './socket';
+
+/**
+ * "Ready for calls" — Android only, no Firebase needed.
+ *
+ * While signed in, a foreground service (with a quiet persistent notification) keeps the app process and its
+ * socket alive in the background, after the app is swiped away and with the screen off. When the server rings a
+ * call over the socket and the app isn't on screen, we post a local ringing notification with Answer / Decline;
+ * tapping it opens the app, which picks the call up (see the push-response handling in providers/calls).
+ *
+ * Android only lets a foreground service start while the app is on screen, so it's started at sign-in / app open.
+ */
+const BATTERY_ASKED_KEY = 'ds_battery_asked';
+
+interface IncomingCall {
+  callId: string;
+  conversationId: string;
+  kind: 'audio' | 'video';
+  from: { displayName?: string };
+}
+
+const ringing = new Map<string, { title: string; kind: 'audio' | 'video'; notificationId: string }>();
+
+async function onIncoming(p: IncomingCall) {
+  if (AppState.currentState === 'active' || ringing.has(p.callId)) return; // on screen: the in-app banner rings
+  const title = p.from?.displayName || 'DualSphere';
+  try {
+    const notificationId = await Notifications.scheduleNotificationAsync({
+      content: {
+        title,
+        body: p.kind === 'video' ? 'Incoming video call' : 'Incoming voice call',
+        data: { type: 'call', callId: p.callId, conversationId: p.conversationId, kind: p.kind },
+        categoryIdentifier: CALL_CATEGORY,
+        sound: 'default',
+        priority: AndroidNotificationPriority.MAX,
+        vibrate: [0, 1000, 800, 1000, 800, 1000],
+        autoDismiss: true,
+      },
+      trigger: { channelId: CALL_CHANNEL },
+    });
+    ringing.set(p.callId, { title, kind: p.kind, notificationId });
+  } catch {
+    // notifications blocked — nothing more we can do in the background
+  }
+}
+
+async function onEnded(p: { callId: string; reason?: string }) {
+  const r = ringing.get(p.callId);
+  if (!r) return;
+  ringing.delete(p.callId);
+  await Notifications.dismissNotificationAsync(r.notificationId).catch(() => {});
+  if (p.reason === 'missed' && AppState.currentState !== 'active') {
+    await Notifications.scheduleNotificationAsync({
+      content: { title: 'Missed call', body: `${r.title} tried to ${r.kind === 'video' ? 'video ' : ''}call you`, data: { type: 'missed_call', callId: p.callId } },
+      trigger: { channelId: 'default' },
+    }).catch(() => {});
+  }
+}
+const onHandled = (p: { callId: string }) => void onEnded({ callId: p.callId });
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The service's task: listen for calls and keep the socket connected until the service is stopped. */
+async function task() {
+  const s = getSocket();
+  s.on('call:incoming', onIncoming);
+  s.on('call:ended', onEnded);
+  s.on('call:handled', onHandled);
+  try {
+    while (BackgroundService.isRunning()) {
+      if (!s.connected) s.connect();
+      await sleep(30_000);
+    }
+  } finally {
+    s.off('call:incoming', onIncoming);
+    s.off('call:ended', onEnded);
+    s.off('call:handled', onHandled);
+  }
+}
+
+/** Ask once to be exempt from battery optimisation — otherwise Doze cuts the connection when the screen is off. */
+async function askBatteryExemption() {
+  try {
+    if (await SecureStore.getItemAsync(BATTERY_ASKED_KEY)) return;
+    await SecureStore.setItemAsync(BATTERY_ASKED_KEY, '1');
+    await IntentLauncher.startActivityAsync(IntentLauncher.ActivityAction.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, { data: 'package:com.dualsphere.app' });
+  } catch {
+    // some phones don't offer this screen
+  }
+}
+
+let starting = false;
+export async function startCallService() {
+  if (Platform.OS !== 'android' || BackgroundService.isRunning() || starting) return;
+  if (AppState.currentState !== 'active') return; // Android 12+ refuses to start it from the background
+  starting = true;
+  try {
+    await registerForPush(); // creates the call channel + asks for notification permission (needed for the ring)
+    await BackgroundService.start(task, {
+      taskName: 'DualSphereCalls',
+      taskTitle: 'DualSphere',
+      taskDesc: 'Ready for calls',
+      taskIcon: { name: 'ic_launcher', type: 'mipmap' },
+      color: '#7c6cf0',
+      linkingURI: 'dualsphere://',
+      foregroundServiceType: ['specialUse'],
+    });
+    void askBatteryExemption();
+  } catch {
+    // refused (background start, missing permission) — calls still ring while the app is open
+  } finally {
+    starting = false;
+  }
+}
+
+export async function stopCallService() {
+  ringing.clear();
+  void dismissCallNotifications();
+  if (Platform.OS === 'android' && BackgroundService.isRunning()) await BackgroundService.stop().catch(() => {});
+}

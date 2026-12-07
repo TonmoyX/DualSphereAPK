@@ -1,7 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { ApiError, clearTokens, currentRefreshToken, get, hasSession, loadTokens, onBanned, onSessionEnded, post } from '@/lib/api';
-import { registerForPush, unregisterPush } from '@/lib/push';
+import { startCallService, stopCallService } from '@/lib/call-service';
+import { unregisterPush } from '@/lib/push';
 import { closeSocket, getSocket, reconnectSocket } from '@/lib/socket';
 import type { SelfUser } from '@/lib/types';
 
@@ -42,7 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await refetch();
       if (alive) setLoading(false);
     })();
-    const off = onSessionEnded(() => { setUserState(null); qc.clear(); closeSocket(); });
+    const off = onSessionEnded(() => { void stopCallService(); setUserState(null); qc.clear(); closeSocket(); });
     const offBan = onBanned(() => setSuspended(true));
     return () => { alive = false; off(); offBan(); };
   }, [refetch, qc]);
@@ -66,12 +68,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (u) { setSuspended(false); reconnectSocket(); }
   }, []);
 
-  // Signed in → register this phone for call pushes (asks for notification permission the first time)
+  // Signed in → keep a "ready for calls" connection in the background (Android) and register for push.
+  // Re-checked whenever the app comes back on screen, in case the system stopped the service.
   useEffect(() => {
-    if (user) void registerForPush();
+    if (!user) return;
+    void startCallService();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') void startCallService();
+    });
+    return () => sub.remove();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const logout = useCallback(async () => {
+    await stopCallService();
     await unregisterPush(); // before the session goes, so the server stops ringing this phone
     const refreshToken = currentRefreshToken();
     await post('/auth/logout', { refreshToken }).catch(() => {});

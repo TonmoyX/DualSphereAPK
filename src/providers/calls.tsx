@@ -575,7 +575,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       }
       pendingPush.current = { callId: d.callId, answer };
       if (!getSocket().connected) getSocket().connect();
+      getSocket().emit('call:resync'); // the socket may have stayed connected (background service) — ask again
     };
+    // App (re)opened while a call is still ringing for me (e.g. it was swiped away) → show the ringing banner again
+    getSocket().emit('call:resync');
     const sub = Notifications.addNotificationResponseReceivedListener(handle);
     // Cold start: the tap that launched the app
     void Notifications.getLastNotificationResponseAsync()

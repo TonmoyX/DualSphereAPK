@@ -4,6 +4,8 @@ import { CallScreen, GroupCallScreen, IncomingBanner } from '@/components/call-s
 import { get } from '@/lib/api';
 import { rtc } from '@/lib/rtc';
 import { getSocket } from '@/lib/socket';
+import * as Notifications from 'expo-notifications';
+import { ACCEPT_ACTION, DECLINE_ACTION, dismissCallNotifications, isCallPush } from '@/lib/push';
 import { useAuth } from './auth';
 import { useToast } from './toast';
 
@@ -96,6 +98,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const groupRef = useRef<ActiveGroup | null>(null);
   const startedAt = useRef(0);
   const phaseRef = useRef<Phase>('idle');
+  const pendingPush = useRef<{ callId: string; answer: boolean } | null>(null);
+  const acceptRef = useRef<() => Promise<void>>(async () => {});
+  const declineRef = useRef<() => void>(() => {});
   const setPhaseBoth = (p: Phase) => { phaseRef.current = p; setPhase(p); };
   const updateCall = (next: DirectCall | null) => { callRef.current = next; setCall(next); };
 
@@ -428,6 +433,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
       updateCall({ callId: p.callId, conversationId: p.conversationId, peer: p.from, kind: p.kind, direction: 'in' });
       setPhaseBoth('incoming');
       stopTone.current = startRing('ring');
+      // Opened from the ringing notification before this event arrived → finish what the person tapped
+      const pend = pendingPush.current;
+      if (pend?.callId === p.callId) {
+        pendingPush.current = null;
+        if (pend.answer) void acceptRef.current();
+      }
     };
     const onAccepted = async ({ callId }: { callId: string }) => {
       if (callRef.current?.callId !== callId) return;
@@ -459,11 +470,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
       }
     };
     const onEnded = ({ callId, reason, duration }: { callId: string; reason: string; duration: number }) => {
+      void dismissCallNotifications();
+      if (pendingPush.current?.callId === callId) pendingPush.current = null;
       if (callRef.current?.callId !== callId) return;
       const out = callRef.current.direction === 'out';
       finish(reason === 'ended' ? `Call ended · ${fmt(duration)}` : reason === 'declined' ? (out ? 'Call declined' : 'Call ended') : reason === 'busy' ? 'User is busy' : out ? 'No answer' : 'Missed call');
     };
     const onHandled = ({ callId, by }: { callId: string; by: string }) => {
+      void dismissCallNotifications();
       if (callRef.current?.callId === callId && by !== s.id && phaseRef.current === 'incoming') { cleanup(); setPhaseBoth('idle'); updateCall(null); }
     };
     // group
@@ -534,6 +548,52 @@ export function CallProvider({ children }: { children: ReactNode }) {
       s.off('gcall:peer-left', onPeerLeft); s.off('gcall:signal', onGSignal); s.off('gcall:ended', onGEnded);
     };
   }, [user, finish, cleanup, gCleanup]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ═════════════ ringing push notification (app in background / closed / screen off) ═════════════
+  // Answer → open the app and pick up as soon as the call reaches this connection; Decline → reject it;
+  // tapping the notification itself → open the app on the in-app ringing banner.
+  useEffect(() => {
+    acceptRef.current = accept;
+    declineRef.current = decline;
+  });
+  useEffect(() => {
+    if (!user) return;
+    const handle = (r: Notifications.NotificationResponse) => {
+      const d = r.notification.request.content.data;
+      void Notifications.dismissNotificationAsync(r.notification.request.identifier).catch(() => {});
+      if (!isCallPush(d)) return;
+      const ringingHere = callRef.current?.callId === d.callId && phaseRef.current === 'incoming';
+      if (r.actionIdentifier === DECLINE_ACTION) {
+        if (ringingHere) declineRef.current();
+        else getSocket().emit('call:reject', { callId: d.callId });
+        return;
+      }
+      const answer = r.actionIdentifier === ACCEPT_ACTION;
+      if (ringingHere) {
+        if (answer) void acceptRef.current();
+        return;
+      }
+      pendingPush.current = { callId: d.callId, answer };
+      if (!getSocket().connected) getSocket().connect();
+    };
+    const sub = Notifications.addNotificationResponseReceivedListener(handle);
+    // Cold start: the tap that launched the app
+    void Notifications.getLastNotificationResponseAsync()
+      .then((r) => {
+        if (!r) return;
+        void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+        handle(r);
+      })
+      .catch(() => {});
+    return () => sub.remove();
+  }, [user]);
+  // Back in the app: drop stale "Incoming call" notifications (keep the one still ringing, if any)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') void dismissCallNotifications(phaseRef.current === 'incoming' ? (callRef.current?.callId ?? undefined) : undefined);
+    });
+    return () => sub.remove();
+  }, []);
 
   // Stuck connecting → give up after 30 s
   useEffect(() => {

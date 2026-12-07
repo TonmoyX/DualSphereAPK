@@ -94,7 +94,14 @@
           "microphonePermission": "DualSphere uses the microphone for voice messages and calls."
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-notifications",
+        {
+          "color": "#7c6cf0",
+          "defaultChannel": "default"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": false

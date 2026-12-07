@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Heart, MoreHorizontal, Send, VenetianMask, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PostCard, ReportSheet } from '@/components/post-card';
 import { BackBar } from '@/components/top-bar';
@@ -16,6 +16,7 @@ import { compact, timeAgo } from '@/lib/utils';
 import { useAuth } from '@/providers/auth';
 import { useSettings } from '@/providers/settings';
 import { useToast } from '@/providers/toast';
+import { useKeyboardVisible } from '@/hooks/use-keyboard';
 
 type Comments = { comments: Comment[]; hasMore: boolean };
 
@@ -28,6 +29,7 @@ export default function PostPage() {
   const toast = useToast();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardVisible();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
@@ -98,7 +100,7 @@ export default function PostPage() {
   return (
     <View style={{ flex: 1, backgroundColor: c.card }}>
       <BackBar title={post.author && post.visibility === 'identity' ? `${post.author.displayName.split(' ')[0]}'s post` : 'Post'} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <FlatList
           data={rows}
           keyExtractor={(k) => k.id}
@@ -115,7 +117,7 @@ export default function PostPage() {
           contentContainerStyle={{ paddingBottom: 16 }}
         />
         {features.commentsEnabled && (
-          <View style={{ borderTopWidth: 1, borderColor: c.border, paddingHorizontal: 10, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 8), backgroundColor: c.card }}>
+          <View style={{ borderTopWidth: 1, borderColor: c.border, paddingHorizontal: 10, paddingTop: 8, paddingBottom: kb ? 8 : Math.max(insets.bottom, 8), backgroundColor: c.card }}>
             {replyTo && (
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, paddingHorizontal: 4 }}>
                 <Text style={{ flex: 1, color: c.mutedFg, fontSize: 12 }}>Replying to <Text style={{ fontWeight: '700' }}>{replyTo.author?.displayName ?? 'Anonymous'}</Text></Text>

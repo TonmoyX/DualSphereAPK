@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Input } from '@/components/ui';
 import { ApiError, errorMessage, post, SITE_URL } from '@/lib/api';
@@ -59,7 +59,7 @@ export default function Signup() {
   const label = (t: string) => <Text style={{ color: c.foreground, fontWeight: '700', marginTop: 6 }}>{t}</Text>;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: 20, gap: 10, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <Pressable onPress={() => router.back()} hitSlop={10}><ArrowLeft size={26} color={c.foreground} /></Pressable>
           <Text style={{ color: c.foreground, fontSize: 28, fontWeight: '800', marginTop: 6 }}>Create an account</Text>

@@ -185,7 +185,7 @@ export function PostComposer({ defaultMode = 'identity', community, onPosted }: 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)} onShow={() => { setTimeout(() => textRef.current?.focus(), 50); }} statusBarTranslucent>
         <BlurView intensity={Platform.OS === 'web' ? 12 : 30} tint="dark" style={StyleSheet.absoluteFill} />
         <Pressable style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.5)' }]} onPress={() => setOpen(false)} accessibilityLabel="Close" />
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 16 }} pointerEvents="box-none">
+        <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'center', alignItems: 'center', padding: 16 }} pointerEvents="box-none">
           <View style={{ width: Math.min(540, width - 32), maxHeight: height * 0.92, backgroundColor: c.card, borderRadius: 16, borderWidth: 1, borderColor: c.border, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 24, elevation: 16 }}>
             {/* Header */}
             <View style={{ borderBottomWidth: 1, borderColor: c.border, paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center' }}>

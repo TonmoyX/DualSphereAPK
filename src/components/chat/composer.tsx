@@ -15,6 +15,7 @@ import { useSettings } from '@/providers/settings';
 import { useToast } from '@/providers/toast';
 import { useChatColors } from './message-bubble';
 import { RecordingBar, useVoiceRecorder } from './voice';
+import { useKeyboardVisible } from '@/hooks/use-keyboard';
 
 export type SendPayload = { content?: string; mediaIds?: string[]; heart?: boolean; media?: UploadedMedia[]; voiceDuration?: number };
 
@@ -32,6 +33,7 @@ export function Composer({ conversationId, replyTo, editing, onCancel, onSend, o
   const { c } = useChatColors();
   const toast = useToast();
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardVisible();
   const { features } = useSettings();
   const [text, setText] = useState('');
   const [files, setFiles] = useState<Pending[]>([]);
@@ -121,7 +123,7 @@ export function Composer({ conversationId, replyTo, editing, onCancel, onSend, o
   const muted = c.mutedFg;
 
   return (
-    <View style={{ borderTopWidth: 1, borderColor: c.border, backgroundColor: c.card, paddingHorizontal: 8, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 10) }}>
+    <View style={{ borderTopWidth: 1, borderColor: c.border, backgroundColor: c.card, paddingHorizontal: 8, paddingTop: 8, paddingBottom: kb ? 8 : Math.max(insets.bottom, 10) }}>
       {bar && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 4, marginBottom: 8 }}>
           {editing ? <Pencil size={20} color={c.primary} /> : <Reply size={20} color={c.primary} />}

@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronDown, Image as ImageIcon, Play, UserRound, VenetianMask, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { policiesFor, SHARE_POLICIES } from '@/components/post-card';
 import { BackBar } from '@/components/top-bar';
 import { AnonAvatar, Avatar, Button, Center, Sheet, SheetItem, Spinner } from '@/components/ui';
@@ -130,7 +130,7 @@ function Composer({ editing, initialMode, autoPick, community }: { editing?: Pos
         title={editing ? (anon ? 'Edit anonymous post' : 'Edit post') : community ? `Post in ${community.name}` : 'Create post'}
         right={<Button size="sm" title={editing ? 'Save' : 'Post'} onPress={() => submit.mutate()} loading={submit.isPending} disabled={!canSubmit} style={anon ? { backgroundColor: c.anon } : undefined} />}
       />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: 14, gap: 12 }} keyboardShouldPersistTaps="handled">
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
             {anon ? <AnonAvatar size={44} /> : <Avatar uri={user.avatarUrl} name={user.displayName} size={44} />}

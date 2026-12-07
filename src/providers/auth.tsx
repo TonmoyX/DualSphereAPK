@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, clearTokens, currentRefreshToken, get, hasSession, loadTokens, onBanned, onSessionEnded, post } from '@/lib/api';
+import { registerForPush, unregisterPush } from '@/lib/push';
 import { closeSocket, getSocket, reconnectSocket } from '@/lib/socket';
 import type { SelfUser } from '@/lib/types';
 
@@ -65,7 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (u) { setSuspended(false); reconnectSocket(); }
   }, []);
 
+  // Signed in → register this phone for call pushes (asks for notification permission the first time)
+  useEffect(() => {
+    if (user) void registerForPush();
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const logout = useCallback(async () => {
+    await unregisterPush(); // before the session goes, so the server stops ringing this phone
     const refreshToken = currentRefreshToken();
     await post('/auth/logout', { refreshToken }).catch(() => {});
     await clearTokens();

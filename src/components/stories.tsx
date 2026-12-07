@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Plus, Send, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Animated, Dimensions, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Animated, Dimensions, Easing, KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { errorMessage, get, post } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
@@ -15,6 +15,7 @@ import { useAuth } from '@/providers/auth';
 import { useToast } from '@/providers/toast';
 import { Avatar, Spinner } from './ui';
 import { FeedVideo } from './video';
+import { useKeyboardVisible } from '@/hooks/use-keyboard';
 
 /** CSS backgrounds from the web ("linear-gradient(135deg,#a,#b)" or "#hex") → gradient colors. */
 export function bgColors(bg: string | null | undefined): [string, string, ...string[]] {
@@ -96,6 +97,7 @@ const DURATION = 5000;
 
 function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; start: number; onClose: () => void }) {
   const insets = useSafeAreaInsets();
+  const kb = useKeyboardVisible();
   const qc = useQueryClient();
   const toast = useToast();
   const [gi, setGi] = useState(start);
@@ -140,7 +142,7 @@ function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; start: 
 
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: '#000' }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: '#000' }}>
         <View style={{ flex: 1 }}>
           {story.kind === 'text' ? (
             <LinearGradient colors={bgColors(story.background)} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 }}>
@@ -174,7 +176,7 @@ function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; start: 
           </View>
         </View>
         {!g.isMe && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, paddingBottom: Math.max(insets.bottom, 12) }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, paddingBottom: kb ? 12 : Math.max(insets.bottom, 12) }}>
             <TextInput
               value={reply}
               onChangeText={setReply}

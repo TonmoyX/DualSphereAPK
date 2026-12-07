@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ApiError, clearTokens, currentRefreshToken, get, hasSession, loadTokens, onBanned, onSessionEnded, post } from '@/lib/api';
-import { closeSocket, reconnectSocket } from '@/lib/socket';
+import { closeSocket, getSocket, reconnectSocket } from '@/lib/socket';
 import type { SelfUser } from '@/lib/types';
 
 interface AuthState {
@@ -45,6 +45,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const offBan = onBanned(() => setSuspended(true));
     return () => { alive = false; off(); offBan(); };
   }, [refetch, qc]);
+
+  // Server-side revocation (admin ban, role change, password reset, session revoke) — the server pushes it over the
+  // socket and then drops the connection. Banned → suspension screen at once; otherwise re-check the session (a dead
+  // refresh token signs out, a role change picks up the new role).
+  useEffect(() => {
+    if (!user) return;
+    const s = getSocket();
+    const onRevoked = (p: { reason?: string } | undefined) => {
+      if (p?.reason === 'banned') setSuspended(true);
+      else void refetch();
+    };
+    s.on('session:revoked', onRevoked);
+    return () => void s.off('session:revoked', onRevoked);
+  }, [user, refetch]);
 
   const setUser = useCallback((u: SelfUser | null) => {
     setUserState(u);

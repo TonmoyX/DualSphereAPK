@@ -28,6 +28,13 @@ let accessToken: string | null = null;
 let refreshToken: string | null = null;
 const listeners = new Set<() => void>();
 
+const maintenanceListeners = new Set<(message: string) => void>();
+/** Called when any request answers 503 MAINTENANCE (the admin switched maintenance mode on). */
+export const onMaintenance = (fn: (message: string) => void) => {
+  maintenanceListeners.add(fn);
+  return () => void maintenanceListeners.delete(fn);
+};
+
 const bannedListeners = new Set<() => void>();
 /** Called when any request answers 403 BANNED (account suspended while using the app). */
 export const onBanned = (fn: () => void) => {
@@ -117,6 +124,7 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     if (res.status === 403 && data?.error?.code === 'BANNED') bannedListeners.forEach((fn) => fn());
+    if (res.status === 503 && data?.error?.code === 'MAINTENANCE') maintenanceListeners.forEach((fn) => fn(data.error.message ?? ''));
     throw new ApiError(res.status, data?.error?.code ?? 'HTTP_ERROR', data?.error?.message ?? `Request failed (${res.status})`, data?.error?.details);
   }
   if (res.status === 204) return undefined as T;

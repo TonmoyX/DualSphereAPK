@@ -5,12 +5,14 @@ import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { MaintenanceScreen } from '@/components/maintenance';
 import { SuspendedScreen } from '@/components/suspended';
 import { ApiError } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
 import { AuthProvider, useAuth } from '@/providers/auth';
 import { CallProvider } from '@/providers/calls';
 import { ChromeProvider } from '@/providers/chrome';
+import { useSettings, useSettingsSync } from '@/providers/settings';
 import { useDmRealtime } from '@/hooks/use-dm';
 import { ToastProvider } from '@/providers/toast';
 
@@ -48,7 +50,10 @@ export default function RootLayout() {
 function Root() {
   const { user, loading, suspended } = useAuth();
   const { c, isDark } = useTheme();
+  const { features } = useSettings();
+  const [staffLogin, setStaffLogin] = useState(false);
   useDmRealtime(user?.id);
+  useSettingsSync();
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(c.background).catch(() => {});
@@ -59,6 +64,11 @@ function Root() {
 
   if (loading) return null;
   if (suspended) return <SuspendedScreen />;
+  // Maintenance: everyone but staff gets the maintenance screen (logged-out visitors may still open the sign-in for staff)
+  const isStaff = !!user && user.role !== 'user';
+  if (features.maintenanceMode && !isStaff && (user || !staffLogin)) {
+    return <MaintenanceScreen message={features.maintenanceMessage} onStaffLogin={() => setStaffLogin(true)} />;
+  }
 
   return (
     <>

@@ -15,7 +15,7 @@ import type { ChatMessage, Media } from '@/lib/types';
 import { VoicePlayer, formatDuration } from './voice';
 
 export type GroupPos = 'single' | 'first' | 'middle' | 'last';
-export type Receipt = 'pending' | 'sent' | 'read' | 'failed' | null;
+export type Receipt = 'pending' | 'sent' | 'delivered' | 'read' | 'failed' | null;
 
 /** Chat wallpaper colours (FrontDS .chat-wallpaper) */
 export function useChatColors() {
@@ -31,8 +31,9 @@ function Ticks({ r, onMedia }: { r: Receipt; onMedia?: boolean }) {
   if (!r) return null;
   if (r === 'pending') return <Clock3 size={12} color={onMedia ? '#fff' : 'rgba(255,255,255,0.7)'} />;
   if (r === 'failed') return <AlertCircle size={13} color="#f87171" />;
-  const color = onMedia ? '#fff' : r === 'read' ? '#7dd3fc' : 'rgba(255,255,255,0.8)';
-  return r === 'read' ? <CheckCheck size={15} color={color} strokeWidth={2.4} /> : <Check size={15} color={color} strokeWidth={2.4} />;
+  // Sent = one white tick · delivered = two white ticks · seen = two blue ticks (WhatsApp)
+  const color = r === 'read' ? '#38bdf8' : onMedia ? '#fff' : 'rgba(255,255,255,0.85)';
+  return r === 'sent' ? <Check size={15} color={color} strokeWidth={2.4} /> : <CheckCheck size={15} color={color} strokeWidth={2.4} />;
 }
 
 /** Bubble tail drawn on the last bubble of a group (Telegram). */
@@ -243,7 +244,7 @@ function BubbleInner(p: Props) {
           <View style={m.media.length > 0 ? { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 2 } : undefined}>
             <Text style={{ fontSize: 15, lineHeight: 20, color: fg }}>
               <Linkified text={m.content} color={fg} />
-              <Text style={{ fontSize: 11, color: 'transparent' }}>{'    ' + spacer}</Text>
+              <Text style={{ fontSize: 11, color: bg }}>{'    ' + spacer}</Text>
             </Text>
             <View style={{ position: 'absolute', right: m.media.length > 0 ? 8 : 0, bottom: m.media.length > 0 ? 0 : -2 }}>{meta()}</View>
           </View>

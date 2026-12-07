@@ -2,8 +2,8 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused, useRouter } from 'expo-router';
 import { Clapperboard, Heart, MessageCircle, Send } from 'lucide-react-native';
-import { useState } from 'react';
-import { FlatList, Pressable, Text, View, type LayoutChangeEvent, type ListViewToken } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, Text, View, type LayoutChangeEvent, type ListViewToken } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnonAvatar, Avatar, Center, Empty, Spinner } from '@/components/ui';
 import { FeedVideo } from '@/components/video';
@@ -20,6 +20,7 @@ export default function Reels() {
   const focused = useIsFocused();
   const [h, setH] = useState(0);
   const [active, setActive] = useState(0);
+  const qc = useQueryClient();
   const q = useInfiniteQuery({
     queryKey: ['reels'],
     queryFn: ({ pageParam }) => get<FeedPage>(`/feed?media=video&limit=8${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
@@ -30,6 +31,29 @@ export default function Reels() {
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     if (viewableItems[0]?.index != null) setActive(viewableItems[0].index);
   });
+  const list = useRef<FlatList<Post>>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Watched for 2 s → tell the ranker (watched reels sink, unwatched ones come up next time — like Facebook Reels)
+  const activeId = reels[active]?.id;
+  useEffect(() => {
+    if (!activeId || !focused) return;
+    const t = setTimeout(() => void apiPost('/feed/seen', { postIds: [activeId] }).catch(() => {}), 2000);
+    return () => clearTimeout(t);
+  }, [activeId, focused]);
+
+  // A fresh ranking (new order, watched ones pushed down) on pull-to-refresh, or when coming back after 5+ minutes
+  const fresh = async () => {
+    qc.removeQueries({ queryKey: ['reels'] });
+    setActive(0);
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+    await q.refetch();
+  };
+  const leftAt = useRef(0);
+  useEffect(() => {
+    if (!focused) { leftAt.current = Date.now(); return; }
+    if (leftAt.current && Date.now() - leftAt.current > 5 * 60_000) void fresh();
+  }, [focused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <View style={{ flex: 1, backgroundColor: '#000' }} onLayout={(e: LayoutChangeEvent) => setH(e.nativeEvent.layout.height)}>
@@ -39,7 +63,9 @@ export default function Reels() {
         <Center><Empty icon={<Clapperboard size={36} color="#aaa" />} title={q.error ? errorMessage(q.error) : 'No reels yet'} /></Center>
       ) : (
         <FlatList
+          ref={list}
           data={reels}
+          refreshControl={<RefreshControl refreshing={refreshing} tintColor="#fff" colors={['#7c6cf0']} onRefresh={async () => { setRefreshing(true); await fresh().catch(() => {}); setRefreshing(false); }} />}
           keyExtractor={(p) => p.id}
           pagingEnabled
           showsVerticalScrollIndicator={false}

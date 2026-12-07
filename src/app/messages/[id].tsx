@@ -232,8 +232,11 @@ export default function Thread() {
     if (m.sender?.id !== myId) return null;
     if (m.failed) return 'failed';
     if (m.pending) return 'pending';
-    const read = cv?.participants.some((p) => p.lastReadAt && new Date(p.lastReadAt) >= new Date(m.createdAt));
-    return read ? 'read' : 'sent';
+    const at = new Date(m.createdAt);
+    const others = cv?.participants ?? [];
+    if (others.some((p) => p.lastReadAt && new Date(p.lastReadAt) >= at)) return 'read';
+    if (others.some((p) => (p.lastDeliveredAt && new Date(p.lastDeliveredAt) >= at) || p.online)) return 'delivered';
+    return 'sent';
   };
   const callBack = canCall && !inCall ? call : canGroupCall && !inCall && !groupCallHere ? (k: Kind) => calls.startGroup(id, name, k) : undefined;
 

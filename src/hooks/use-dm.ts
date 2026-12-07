@@ -55,6 +55,8 @@ export function useDmRealtime(myId: string | undefined) {
     };
     const onRead = ({ conversationId, userId, lastReadAt }: { conversationId: string; userId: string; lastReadAt: string }) =>
       patchConversation(qc, conversationId, (c) => ({ ...c, participants: c.participants.map((p) => (p.id === userId ? { ...p, lastReadAt } : p)) }));
+    const onDelivered = ({ conversationId, userId, at }: { conversationId: string; userId: string; at: string }) =>
+      patchConversation(qc, conversationId, (c) => ({ ...c, participants: c.participants.map((p) => (p.id === userId ? { ...p, lastDeliveredAt: at } : p)) }));
     const onReaction = ({ conversationId, messageId, reactions }: { conversationId: string; messageId: string; reactions: ChatMessage['reactions'] }) =>
       patchMessage(qc, conversationId, messageId, (m) => ({ ...m, reactions }));
     const onUnsend = ({ conversationId, messageId, removed }: { conversationId: string; messageId: string; removed?: boolean }) => {
@@ -89,7 +91,7 @@ export function useDmRealtime(myId: string | undefined) {
     const onBlock = () => { void qc.invalidateQueries({ queryKey: ['dm'] }); void qc.invalidateQueries({ queryKey: ['profile'] }); };
 
     const handlers: [string, (...a: never[]) => void][] = [
-      ['dm:message', onMessage], ['dm:read', onRead], ['dm:reaction', onReaction], ['dm:unsend', onUnsend], ['dm:conversation', onConversation],
+      ['dm:message', onMessage], ['dm:read', onRead], ['dm:delivered', onDelivered], ['dm:reaction', onReaction], ['dm:unsend', onUnsend], ['dm:conversation', onConversation],
       ['dm:unread', refreshLists], ['dm:block', onBlock], ['dm:edit', onEdit], ['dm:hidden', onHidden], ['dm:deleted', onDeleted],
       ['dm:typing', onTyping], ['user:presence', onPresence],
     ];

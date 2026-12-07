@@ -249,6 +249,7 @@ export interface ChatUser {
   online: boolean | null; // null = hidden (activity status off)
   lastActiveAt: string | null;
   lastReadAt: string | null;
+  lastDeliveredAt?: string | null; // their app received the chat's messages up to here (two grey ticks)
   deactivated: boolean;
 }
 

@@ -1,6 +1,7 @@
 import { useEvent } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Play } from 'lucide-react-native';
+import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -28,6 +29,14 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
     if (!active) player.pause();
     else if (autoPlay) player.play();
   }, [active, autoPlay, player]);
+
+  // Left this screen (another tab such as Reels, a post, a profile…) → pause right where it is. Tabs stay mounted,
+  // so without this a video started on Home kept playing over the next page. It stays paused on return
+  // (auto-playing ones like Reels resume through `active`).
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!focused) player.pause();
+  }, [focused, player]);
 
   return (
     <View style={[{ backgroundColor: '#000', overflow: 'hidden' }, style, box && { width: autoWidth, height: box.height }]}>

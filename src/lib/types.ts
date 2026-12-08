@@ -155,8 +155,8 @@ export interface FriendCard extends PublicUser {
 
 export interface SelfUser extends PublicUser, ProfileDetails {
   email: string;
-  /** Email address confirmed (isVerified is the verification BADGE, granted by staff). */
-  emailVerified: boolean;
+  /** Email address confirmed (isVerified is the verification BADGE, granted by staff). Missing on older APIs. */
+  emailVerified?: boolean;
   mfaEnabled: boolean;
   showActivity: boolean;
   followingVisibility?: FriendsVisibility;

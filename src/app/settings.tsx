@@ -83,7 +83,7 @@ export default function Settings() {
         <Card style={{ overflow: 'hidden' }}>
           <View style={{ padding: 16 }}>
             <Text style={{ color: c.mutedFg, fontSize: 12 }}>Email</Text>
-            <Text style={{ color: c.foreground, fontSize: 15, marginTop: 2 }}>{user.email}{user.emailVerified ? '' : ' (not verified)'}</Text>
+            <Text style={{ color: c.foreground, fontSize: 15, marginTop: 2 }}>{user.email}{(user.emailVerified ?? user.isVerified) ? '' : ' (not verified)'}</Text>
           </View>
           <Divider />
           {link('Password, two-factor & sessions', '/settings')}

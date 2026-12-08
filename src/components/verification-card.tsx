@@ -22,7 +22,7 @@ export function VerificationCard({ displayName }: { displayName: string }) {
   const { c } = useTheme();
   const toast = useToast();
   const qc = useQueryClient();
-  const { data: s } = useQuery({ queryKey: ['verification'], queryFn: () => get<VerificationStatus>('/account/verification') });
+  const { data: s, isError } = useQuery({ queryKey: ['verification'], queryFn: () => get<VerificationStatus>('/account/verification'), retry: false });
   const [open, setOpen] = useState(false);
   const [fullName, setFullName] = useState(displayName);
   const [category, setCategory] = useState<VerificationCategory>('creator');
@@ -36,6 +36,7 @@ export function VerificationCard({ displayName }: { displayName: string }) {
   });
 
   const req = s?.request;
+  if (isError) return null; // API without verification requests yet
   let body;
   if (!s) body = <Spinner />;
   else if (s.isVerified) body = <Row icon={<BadgeCheck size={20} color={c.identity} />} text="Your account is verified." color={c.identity} />;

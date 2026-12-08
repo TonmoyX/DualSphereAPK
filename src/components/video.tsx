@@ -1,15 +1,19 @@
-import { useEvent } from 'expo';
+import { useEvent, useEventListener } from 'expo';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
-import { Play, Volume2, VolumeX } from 'lucide-react-native';
+import { Play, RotateCcw, Volume2, VolumeX } from 'lucide-react-native';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { feedSoundOn, setFeedSound, useFeedAutoplay } from '@/lib/feed-autoplay';
-import { Platform, Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 const setMuted = (p: VideoPlayer, m: boolean) => { p.muted = m; };
+/** At (or right at) the end? On Android `play()` there does nothing, so the video has to start over instead. */
+const atEnd = (p: VideoPlayer) => p.duration > 0 && p.currentTime >= p.duration - 0.3;
+/** Play — or, once the video has finished, play it again from the start. */
+const start = (p: VideoPlayer, ended: boolean) => { if (ended || atEnd(p)) p.replay(); else p.play(); };
 
 /**
- * Feed video: tap to play, native controls once playing.
+ * Feed video: tap to play, native controls (pause, seek, fullscreen) while playing, "Watch again" once it finishes.
  * `fit="auto"` (reels): landscape videos are shown full width (letterboxed, nothing cut off), portrait videos fill the screen.
  * `autoWidth` (feed): the box takes the video's own shape at that width — no black bars above/below (portrait capped at 4:5).
  */
@@ -30,9 +34,16 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   const box = autoWidth ? mediaBox(autoWidth, size) : null;
   const contentFit = box ? (box.clamped ? 'cover' : 'contain') : fit === 'auto' ? (landscape ? 'contain' : 'cover') : fit ?? (controls ? 'contain' : 'cover');
 
+  // Finished (and not looping) → the last frame stays with a "Watch again" button, like Facebook
+  const [ended, setEnded] = useState(false);
+  const endedRef = useRef(false);
+  useEventListener(player, 'playToEnd', () => { if (!player.loop) { endedRef.current = true; setEnded(true); } });
+  useEventListener(player, 'playingChange', ({ isPlaying: p }) => { if (p) { endedRef.current = false; setEnded(false); } });
+  const play = () => start(player, endedRef.current);
+
   useEffect(() => {
     if (!active) player.pause();
-    else if (autoPlay) player.play();
+    else if (autoPlay) start(player, endedRef.current);
   }, [active, autoPlay, player]);
 
   // Left this screen (another tab such as Reels, a post, a profile…) → pause right where it is. Tabs stay mounted,
@@ -56,7 +67,7 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
     if (shouldPlay) {
       if (!userPaused.current && !player.playing) {
         setMuted(player, !feedSoundOn());
-        player.play();
+        start(player, endedRef.current); // seen again after it finished → plays from the start
       }
     } else {
       if (!feed.active) userPaused.current = false; // left the screen → autoplay again next time it's seen
@@ -86,10 +97,11 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
         </Pressable>
       )}
       {!isPlaying && (
-        <Pressable onPress={() => player.play()} style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Play video">
+        <Pressable onPress={play} style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: ended ? 'rgba(0,0,0,0.35)' : undefined }} accessibilityLabel={ended ? 'Watch again' : 'Play video'}>
           <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
-            <Play size={28} color="#fff" fill="#fff" />
+            {ended ? <RotateCcw size={28} color="#fff" /> : <Play size={28} color="#fff" fill="#fff" />}
           </View>
+          {ended && <Text style={{ color: '#fff', fontWeight: '700', fontSize: 14 }}>Watch again</Text>}
         </Pressable>
       )}
     </View>

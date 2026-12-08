@@ -9,11 +9,14 @@ import { errorMessage, post, SITE_URL } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
 import type { SelfUser } from '@/lib/types';
 import { useAuth } from '@/providers/auth';
+import { BrandName } from '@/components/brand-name';
+import { useSettings } from '@/providers/settings';
 
 type LoginRes = { mfaRequired: true; challenge: string } | { mfaRequired: false; user: SelfUser | null; suspended?: boolean };
 
 export default function Login() {
   const { c } = useTheme();
+  const { site } = useSettings();
   const { setUser, setSuspended } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -48,7 +51,7 @@ export default function Login() {
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 24, gap: 14 }} keyboardShouldPersistTaps="handled">
           <View style={{ alignItems: 'center', marginBottom: 12 }}>
             <Image source={require('../../assets/logo.png')} style={{ width: 84, height: 84 }} />
-            <Text style={{ color: c.foreground, fontSize: 30, fontWeight: '800', letterSpacing: -0.6, marginTop: 6 }}>DualSphere</Text>
+            <View style={{ marginTop: 6 }}><BrandName name={site.name} style={{ fontSize: 30, fontWeight: '800', letterSpacing: -0.6 }} /></View>
             <Text style={{ color: c.mutedFg, marginTop: 4, textAlign: 'center' }}>Be yourself — or be anonymous.</Text>
           </View>
           {challenge ? (

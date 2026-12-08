@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import {
   Ban, Bookmark, BookmarkCheck, Check, Eye, EyeOff, Flag, Globe2, Heart, Link2, MessageCircle, MoreHorizontal, Pencil,
-  PenLine, Repeat2, Search, Send, TimerOff, Upload, Zap, Trash2, UserRoundX, Users, VenetianMask,
+  PenLine, Repeat2, Search, Send, TimerOff, Upload, Zap, Trash2, UserRoundX, Users,
 } from 'lucide-react-native';
 import { memo, useState } from 'react';
 import { Alert, FlatList, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -129,10 +129,6 @@ function PostCardInner({ post, variant = 'feed' }: { post: Post; variant?: 'feed
             {anon ? (
               <>
                 <Text style={{ color: c.anon, fontWeight: '600', fontSize: 15 }}>Anonymous</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, borderRadius: 6, borderWidth: 1, borderColor: c.anon + '33', paddingHorizontal: 5, paddingVertical: 1, backgroundColor: c.anon + '1a' }}>
-                  <VenetianMask size={11} color={c.anon} />
-                  <Text style={{ color: c.anon, fontSize: 11, fontWeight: '600' }}>Anon</Text>
-                </View>
                 {post.isShare && <Text style={{ color: c.mutedFg, fontSize: 14 }}>shared a post</Text>}
               </>
             ) : (
@@ -146,7 +142,6 @@ function PostCardInner({ post, variant = 'feed' }: { post: Post; variant?: 'feed
             <Text style={{ color: c.mutedFg, fontSize: 14 }}>·</Text>
             <Text onPress={open} style={{ color: c.mutedFg, fontSize: 12 }}>{strictAgo(post.createdAt)}</Text>
             {!!post.editedAt && <Text style={{ color: c.mutedFg, fontSize: 12 }}>· Edited</Text>}
-            {post.isOwner && anon && <Text style={{ color: c.mutedFg, fontSize: 11 }}>(only you can see this is yours)</Text>}
           </View>
           {!!post.community && (
             <Text onPress={() => router.push(`/c/${post.community!.slug}`)} style={{ color: c.mutedFg, fontSize: 12, fontWeight: '500', marginTop: 2 }}>{post.community.name}</Text>

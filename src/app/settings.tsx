@@ -3,6 +3,7 @@ import { ChevronRight, ExternalLink } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { BackBar } from '@/components/top-bar';
+import { VerificationCard } from '@/components/verification-card';
 import { Button, Card, Divider, Input, Sheet } from '@/components/ui';
 import { clearTokens, del, errorMessage, put, SITE_URL } from '@/lib/api';
 import { closeSocket } from '@/lib/socket';
@@ -77,11 +78,12 @@ export default function Settings() {
             </View>
           </View>
         </Card>
+        <VerificationCard displayName={user.displayName} />
         <Text style={{ color: c.mutedFg, fontWeight: '700', fontSize: 12, marginLeft: 6 }}>ACCOUNT</Text>
         <Card style={{ overflow: 'hidden' }}>
           <View style={{ padding: 16 }}>
             <Text style={{ color: c.mutedFg, fontSize: 12 }}>Email</Text>
-            <Text style={{ color: c.foreground, fontSize: 15, marginTop: 2 }}>{user.email}{user.isVerified ? '' : ' (not verified)'}</Text>
+            <Text style={{ color: c.foreground, fontSize: 15, marginTop: 2 }}>{user.email}{user.emailVerified ? '' : ' (not verified)'}</Text>
           </View>
           <Divider />
           {link('Password, two-factor & sessions', '/settings')}

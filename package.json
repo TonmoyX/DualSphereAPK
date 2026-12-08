@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@config-plugins/react-native-webrtc": "^15.0.2",
+    "@react-native-masked-view/masked-view": "0.3.2",
     "@tanstack/react-query": "^5.108.6",
     "date-fns": "^4.4.0",
     "expo": "~58.1.1",

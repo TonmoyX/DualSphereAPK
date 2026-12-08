@@ -155,6 +155,8 @@ export interface FriendCard extends PublicUser {
 
 export interface SelfUser extends PublicUser, ProfileDetails {
   email: string;
+  /** Email address confirmed (isVerified is the verification BADGE, granted by staff). */
+  emailVerified: boolean;
   mfaEnabled: boolean;
   showActivity: boolean;
   followingVisibility?: FriendsVisibility;
@@ -398,4 +400,25 @@ export interface CreatorPublic {
   currency?: Currency;
   tiers: Tier[];
   membership: { id: string; tierId: string; status: "active" | "canceled"; currentPeriodEnd: string } | null;
+}
+
+// ── Verification badge (apply from Settings; staff review) ──
+export type VerificationCategory = 'creator' | 'public_figure' | 'business' | 'organization' | 'journalist' | 'other';
+export interface VerificationRequest {
+  id: string;
+  fullName: string;
+  category: VerificationCategory;
+  reason: string;
+  links: string[];
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+export interface VerificationStatus {
+  isVerified: boolean;
+  emailVerified: boolean;
+  request: VerificationRequest | null;
+  canApply: boolean;
+  nextApplyAt: string | null;
 }

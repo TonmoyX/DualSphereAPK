@@ -12,6 +12,7 @@ import { useChrome } from '@/providers/chrome';
 import { useSettings } from '@/providers/settings';
 import { goHomeTop } from '@/lib/home-events';
 import { CountBadge } from './ui';
+import { BrandName } from './brand-name';
 
 export function useDmUnread() {
   const { user } = useAuth();
@@ -32,17 +33,13 @@ export function TopBar({ active, collapsible }: { active?: 'messages' | 'search'
   const dm = useDmUnread();
   const { anim } = useChrome();
   const { site } = useSettings();
-  const split = /^(.+?)([A-Z][a-z]+)$/.exec(site.name); // "DualSphere" → "Dual" + "Sphere"
   const row = (
     <View style={styles.row}>
       <View style={{ flex: 1, flexDirection: 'row' }}>
-        {/* Logo + name (web Logo: "Dual" + orange "Sphere"). Tapping it goes Home, scrolls to the top and refreshes the feed */}
+        {/* Logo + name (web Logo: "Dual" + gradient "Sphere"). Tapping it goes Home, scrolls to the top and refreshes the feed */}
         <Pressable onPress={() => { router.navigate('/'); goHomeTop(); }} accessibilityRole="link" accessibilityLabel={`${site.name} home`} hitSlop={6} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 2 }}>
           <Image source={require('../../assets/logo.png')} style={{ width: 38, height: 38 }} />
-          <Text style={{ fontSize: 19, fontWeight: '700', color: c.foreground }}>
-            {split ? split[1] : site.name}
-            {!!split && <Text style={{ color: '#f97316' }}>{split[2]}</Text>}
-          </Text>
+          <BrandName name={site.name} style={{ fontSize: 19, fontWeight: '700' }} />
         </Pressable>
       </View>
       <IconBtn onPress={() => router.push('/search')} label="Search" active={active === 'search'}><Search size={24} color={active === 'search' ? c.primary : c.mutedFg} /></IconBtn>

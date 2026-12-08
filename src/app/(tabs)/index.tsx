@@ -90,7 +90,7 @@ function VerifyBanner() {
   const { features } = useSettings();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  if (!user || user.isVerified) return null;
+  if (!user || user.emailVerified) return null;
   const resend = () => {
     setBusy(true);
     post<{ sent: boolean; alreadyVerified: boolean; to?: string }>('/auth/resend-verification')

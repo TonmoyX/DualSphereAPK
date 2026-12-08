@@ -20,7 +20,6 @@ import { useCalls, type Kind } from '@/providers/calls';
 import { useToast } from '@/providers/toast';
 
 const GROUP_GAP = 5 * 60_000;
-const EDIT_WINDOW = 48 * 3600_000;
 
 function dayLabel(iso: string) {
   const d = new Date(iso);
@@ -68,7 +67,6 @@ export default function Thread() {
   const [hit, setHit] = useState(0);
   const [atBottom, setAtBottom] = useState(true);
   const [newWhileUp, setNewWhileUp] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
 
   const convQ = useQuery({ queryKey: dmKeys.conv(id), queryFn: async () => (await get<{ conversation: Conversation }>(`/conversations/${id}`)).conversation });
   const msgsQ = useInfiniteQuery({
@@ -89,8 +87,6 @@ export default function Thread() {
   const newest = messages[0];
   const typers = useTyping(id);
 
-  // Clock for the 48 h edit window
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
 
   // Group chats: is a call running here?
   const isGroup = !!cv?.isGroup;
@@ -479,7 +475,7 @@ export default function Thread() {
         m={menuFor}
         myId={myId}
         pinned={!!menuFor && cv?.pinnedMessage?.id === menuFor.id}
-        canEdit={!!menuFor && menuFor.sender?.id === myId && !menuFor.unsent && !menuFor.removed && !menuFor.pending && (menuFor.kind === 'text' || menuFor.kind === 'media') && now - new Date(menuFor.createdAt).getTime() < EDIT_WINDOW}
+        canEdit={!!menuFor && menuFor.sender?.id === myId && !menuFor.unsent && !menuFor.removed && !menuFor.pending && (menuFor.kind === 'text' || menuFor.kind === 'media')}
         onClose={() => setMenuFor(null)}
         onReact={(e) => menuFor && react(menuFor, e)}
         onReply={() => { setEditing(null); setReplyTo(menuFor); }}

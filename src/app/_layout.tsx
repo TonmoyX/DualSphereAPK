@@ -6,6 +6,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MaintenanceScreen } from '@/components/maintenance';
+import { ForcedUpdateScreen, UpdatePrompt, useForcedUpdate } from '@/components/update-prompt';
 import { SuspendedScreen } from '@/components/suspended';
 import { ApiError } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
@@ -52,6 +53,7 @@ function Root() {
   const { c, isDark } = useTheme();
   const { features } = useSettings();
   const [staffLogin, setStaffLogin] = useState(false);
+  const forcedUpdate = useForcedUpdate();
   useDmRealtime(user?.id);
   useSettingsSync();
 
@@ -69,6 +71,8 @@ function Root() {
   if (features.maintenanceMode && !isStaff && (user || !staffLogin)) {
     return <MaintenanceScreen message={features.maintenanceMessage} onStaffLogin={() => setStaffLogin(true)} />;
   }
+  // This build is older than the minimum the admin requires → update first
+  if (forcedUpdate) return <ForcedUpdateScreen update={forcedUpdate} />;
 
   return (
     <>
@@ -92,6 +96,7 @@ function Root() {
           <Stack.Screen name="signup" />
         </Stack.Protected>
       </Stack>
+      <UpdatePrompt />
     </>
   );
 }

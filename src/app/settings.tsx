@@ -10,7 +10,9 @@ import { clearTokens, del, errorMessage, put, SITE_URL } from '@/lib/api';
 import { closeSocket } from '@/lib/socket';
 import { useTheme } from '@/lib/theme';
 import type { FriendsVisibility, SelfUser } from '@/lib/types';
+import { apkUpdate, applyOta, checkOta, currentBuild, currentVersionName, installApk, otaLabel, useUpdateState } from '@/lib/app-update';
 import { useAuth } from '@/providers/auth';
+import { useSettings } from '@/providers/settings';
 import { useToast } from '@/providers/toast';
 
 const VIS: { v: FriendsVisibility; label: string }[] = [
@@ -108,6 +110,7 @@ export default function Settings() {
             <ChevronRight size={16} color={c.mutedFg} />
           </Pressable>
         </Card>
+        <AboutCard />
       </ScrollView>
       <Sheet open={deleting} onClose={() => { setDeleting(false); setPassword(''); }} title="Delete account">
         <View style={{ padding: 16, gap: 12 }}>
@@ -123,5 +126,43 @@ export default function Settings() {
         </View>
       </Sheet>
     </View>
+  );
+}
+
+/** App version + "Check for updates" (new APK from the admin panel, or an over-the-air update). */
+function AboutCard() {
+  const { c } = useTheme();
+  const toast = useToast();
+  const { app } = useSettings();
+  const st = useUpdateState();
+  const apk = apkUpdate(app);
+  const build = currentBuild();
+  const ota = otaLabel();
+  const check = async () => {
+    if (apk) return void installApk(apk.apkUrl, apk.latestVersionCode);
+    const r = await checkOta(true);
+    if (r === 'ready') applyOta();
+    else toast(r === 'error' ? "Couldn't check for updates — try again later" : "You're on the latest version", r === 'error' ? 'error' : 'success');
+  };
+  return (
+    <>
+      <Text style={{ color: c.mutedFg, fontWeight: '700', fontSize: 12, marginLeft: 6 }}>ABOUT</Text>
+      <Card style={{ overflow: 'hidden' }}>
+        <View style={{ padding: 16, gap: 2 }}>
+          <Text style={{ color: c.foreground, fontWeight: '600', fontSize: 15 }}>DualSphere {currentVersionName()}{build ? ` (build ${build})` : ''}</Text>
+          {!!ota && <Text style={{ color: c.mutedFg, fontSize: 12 }}>Updated over the air · {ota}</Text>}
+          {!!apk && <Text style={{ color: c.primary, fontSize: 13, marginTop: 4 }}>Version {apk.latestVersionName || `build ${apk.latestVersionCode}`} is available</Text>}
+        </View>
+        <Divider />
+        <View style={{ padding: 12 }}>
+          <Button
+            title={typeof st.apk === 'number' ? `Downloading… ${Math.round(st.apk * 100)}%` : st.apk === 'installing' ? 'Opening installer…' : apk ? 'Download update' : st.otaReady ? 'Restart to update' : 'Check for updates'}
+            variant={apk || st.otaReady ? 'primary' : 'secondary'}
+            loading={st.checking || st.apk !== null}
+            onPress={() => void check()}
+          />
+        </View>
+      </Card>
+    </>
   );
 }

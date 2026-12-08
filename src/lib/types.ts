@@ -241,6 +241,8 @@ export interface PublicSettings {
     maxVideoMb: number;
     anonAccountAgeHours: number;
   };
+  /** Android app updates published from the admin panel (missing on older APIs) */
+  app?: { latestVersionCode: number; latestVersionName: string; minVersionCode: number; apkUrl: string | null; releaseNotes: string };
 }
 
 // ── Direct messages ──

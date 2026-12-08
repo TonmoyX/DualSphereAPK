@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, ExternalLink } from 'lucide-react-native';
+import { ChevronRight, ExternalLink, MessageCircle } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Alert, Linking, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { BackBar } from '@/components/top-bar';
@@ -23,6 +24,7 @@ export default function Settings() {
   const { user, setUser } = useAuth();
   const toast = useToast();
   const qc = useQueryClient();
+  const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState('');
   const remove = useMutation({
@@ -77,6 +79,17 @@ export default function Settings() {
               ))}
             </View>
           </View>
+        </Card>
+        <Text style={{ color: c.mutedFg, fontWeight: '700', fontSize: 12, marginLeft: 6 }}>CHATS</Text>
+        <Card style={{ overflow: 'hidden' }}>
+          <Pressable onPress={() => router.push('/chat-settings')} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 }}>
+            <MessageCircle size={20} color={c.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.foreground, fontWeight: '600', fontSize: 15 }}>Chat settings</Text>
+              <Text style={{ color: c.mutedFg, fontSize: 12, marginTop: 2 }}>Notifications, read receipts, who can message you, text size</Text>
+            </View>
+            <ChevronRight size={16} color={c.mutedFg} />
+          </Pressable>
         </Card>
         <VerificationCard displayName={user.displayName} />
         <Text style={{ color: c.mutedFg, fontWeight: '700', fontSize: 12, marginLeft: 6 }}>ACCOUNT</Text>

@@ -91,6 +91,27 @@ async function refreshSession(): Promise<RefreshResult> {
   return refreshing;
 }
 
+/** Seconds until the access token expires (from its JWT payload); 0 if unknown. */
+function accessTtl(): number {
+  try {
+    const part = accessToken?.split('.')[1];
+    if (!part) return 0;
+    const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(part.length / 4) * 4, '=')));
+    return typeof json.exp === 'number' ? json.exp - Date.now() / 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * The access token, refreshed first if it's about to expire. The socket handshake uses this: an expired token
+ * would connect as an anonymous viewer and silently get no messages or calls (e.g. after a while in the background).
+ */
+export async function freshAccessToken(): Promise<string | null> {
+  if (refreshToken && accessTtl() < 90) await refreshSession();
+  return accessToken;
+}
+
 const NO_REFRESH = ['/auth/login', '/auth/refresh', '/auth/logout', '/auth/signup', '/auth/login/mfa'];
 
 type Opts = Omit<RequestInit, 'body'> & { body?: unknown; retry?: boolean };

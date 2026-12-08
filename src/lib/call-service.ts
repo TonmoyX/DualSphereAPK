@@ -4,16 +4,18 @@ import { AndroidNotificationPriority } from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 import BackgroundService from 'react-native-background-actions';
+import { clearMessageNotification, forgetConversation, notifyMessage, setNotifyUser } from './message-notify';
 import { CALL_CATEGORY, CALL_CHANNEL, dismissCallNotifications, registerForPush } from './push';
 import { getSocket } from './socket';
 
 /**
- * "Ready for calls" — Android only, no Firebase needed.
+ * "Ready for calls and messages" — Android only, no Firebase needed.
  *
  * While signed in, a foreground service (with a quiet persistent notification) keeps the app process and its
  * socket alive in the background, after the app is swiped away and with the screen off. When the server rings a
  * call over the socket and the app isn't on screen, we post a local ringing notification with Answer / Decline;
  * tapping it opens the app, which picks the call up (see the push-response handling in providers/calls).
+ * New messages likewise become a notification with the sender's name and text (message-notify).
  *
  * Android only lets a foreground service start while the app is on screen, so it's started at sign-in / app open.
  */
@@ -65,6 +67,12 @@ async function onEnded(p: { callId: string; reason?: string }) {
 }
 const onHandled = (p: { callId: string }) => void onEnded({ callId: p.callId });
 
+// New messages → phone notification (sender + text); read elsewhere → clear it
+const onMessage = (p: Parameters<typeof notifyMessage>[0]) => void notifyMessage(p);
+let me: string | null = null;
+const onRead = (p: { conversationId: string; userId: string }) => { if (p.userId === me) void clearMessageNotification(p.conversationId); };
+const onConversation = (p: { conversationId: string }) => forgetConversation(p.conversationId);
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The service's task: listen for calls and keep the socket connected until the service is stopped. */
@@ -73,6 +81,9 @@ async function task() {
   s.on('call:incoming', onIncoming);
   s.on('call:ended', onEnded);
   s.on('call:handled', onHandled);
+  s.on('dm:message', onMessage);
+  s.on('dm:read', onRead);
+  s.on('dm:conversation', onConversation);
   try {
     while (BackgroundService.isRunning()) {
       if (!s.connected) s.connect();
@@ -82,6 +93,9 @@ async function task() {
     s.off('call:incoming', onIncoming);
     s.off('call:ended', onEnded);
     s.off('call:handled', onHandled);
+    s.off('dm:message', onMessage);
+    s.off('dm:read', onRead);
+    s.off('dm:conversation', onConversation);
   }
 }
 
@@ -96,8 +110,12 @@ async function askBatteryExemption() {
   }
 }
 
+/** True while the background service (and its message / call listeners) is running. */
+export const callServiceRunning = () => Platform.OS === 'android' && BackgroundService.isRunning();
+
 let starting = false;
-export async function startCallService() {
+export async function startCallService(userId?: string) {
+  if (userId) { me = userId; setNotifyUser(userId); }
   if (Platform.OS !== 'android' || BackgroundService.isRunning() || starting) return;
   if (AppState.currentState !== 'active') return; // Android 12+ refuses to start it from the background
   starting = true;
@@ -106,7 +124,7 @@ export async function startCallService() {
     await BackgroundService.start(task, {
       taskName: 'DualSphereCalls',
       taskTitle: 'DualSphere',
-      taskDesc: 'Ready for calls',
+      taskDesc: 'Ready for calls and messages',
       taskIcon: { name: 'ic_launcher', type: 'mipmap' },
       color: '#7c6cf0',
       linkingURI: 'dualsphere://',
@@ -122,6 +140,8 @@ export async function startCallService() {
 
 export async function stopCallService() {
   ringing.clear();
+  me = null;
+  setNotifyUser(null);
   void dismissCallNotifications();
   if (Platform.OS === 'android' && BackgroundService.isRunning()) await BackgroundService.stop().catch(() => {});
 }

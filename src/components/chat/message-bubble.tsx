@@ -3,13 +3,14 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { AlertCircle, Check, CheckCheck, Clock3, Forward, Phone, PhoneIncoming, PhoneMissed, PhoneOutgoing, Trash2, VenetianMask, Video } from 'lucide-react-native';
 import { memo, useRef, useState } from 'react';
-import { Animated, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Animated, Linking, Platform, Pressable, Text, View, type LayoutChangeEvent, type TextLayoutEvent } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AnimatedEmoji, emojiOnly } from '@/components/animated-emoji';
 import { bgColors } from '@/components/stories';
 import { AnonAvatar, Avatar } from '@/components/ui';
 import { FeedVideo } from '@/components/video';
+import { TEXT_SIZES, useChatPrefs } from '@/lib/chat-prefs';
 import { useTheme } from '@/lib/theme';
 import type { ChatMessage, Media } from '@/lib/types';
 import { VoicePlayer, formatDuration } from './voice';
@@ -78,6 +79,7 @@ function BubbleInner(p: Props) {
   const fg = mine ? '#fff' : bubbleFg;
   const sub = mine ? 'rgba(255,255,255,0.75)' : c.mutedFg;
   const bg = mine ? c.primary : bubble;
+  const textSize = useChatPrefs().textSize;
   const images = m.media.filter((x) => x.type === 'image');
 
   const react = (e: string | null) => {
@@ -118,8 +120,6 @@ function BubbleInner(p: Props) {
       {mine && <Ticks r={p.receipt} onMedia={onMedia} />}
     </View>
   );
-  // Invisible spacer so the time never overlaps the last line (Telegram trick)
-  const spacer = `${m.editedAt ? 'edited ' : ''}00:00${mine ? '  ✓✓' : ''}`;
 
   let body;
   if (gone) {
@@ -242,11 +242,7 @@ function BubbleInner(p: Props) {
 
         {!!m.content && !isCall && m.kind !== 'heart' && (
           <View style={m.media.length > 0 ? { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 2 } : undefined}>
-            <Text style={{ fontSize: 15, lineHeight: 20, color: fg }}>
-              <Linkified text={m.content} color={fg} />
-              <Text style={{ fontSize: 11, color: bg }}>{'    ' + spacer}</Text>
-            </Text>
-            <View style={{ position: 'absolute', right: m.media.length > 0 ? 8 : 0, bottom: m.media.length > 0 ? 0 : -2 }}>{meta()}</View>
+            <BubbleText text={m.content} color={fg} size={textSize} meta={meta()} />
           </View>
         )}
 
@@ -285,6 +281,67 @@ function BubbleInner(p: Props) {
 }
 
 export const MessageBubble = memo(BubbleInner);
+
+/** Measured text layouts, so recycled rows don't re-measure (key: text · size · available width). */
+const fits = new Map<string, { width: number; textWidth: number; inline: boolean } | 'natural'>();
+const GAP = 6;
+
+/**
+ * Message text + time/ticks, sized to the text like Telegram: the time sits at the end of the last line when it
+ * fits there, otherwise on its own line below — and the bubble is only as wide as the longest line, never
+ * stretched to the full width with empty space on the right.
+ *
+ * First pass is a wrapping row (text, then the time). Once the native text layout reports its line widths we know
+ * the real widths and pin them (cached per text). Web has no line metrics and keeps the wrapping-row layout.
+ */
+function BubbleText({ text, color, size, meta }: { text: string; color: string; size: keyof typeof TEXT_SIZES; meta: React.ReactNode }) {
+  const [box, setBox] = useState(0);
+  const [metaW, setMetaW] = useState(0);
+  const [lines, setLines] = useState<{ w: number; last: number; n: number; for: string } | null>(null);
+  const key = `${size}|${box}|${text}`;
+  const fixed = box ? fits.get(key) : undefined;
+  const ts = TEXT_SIZES[size];
+
+  if (box && metaW && lines?.for === `${size}|${text}` && fixed === undefined) {
+    const single = lines.n === 1;
+    if (single && lines.w + GAP + metaW <= box + 1.5) fits.set(key, 'natural'); // already right: one line + time
+    else {
+      // The row wrapped, so it is at its maximum width (= box): pick inline vs. own line and shrink to the text
+      const inline = lines.last + GAP + metaW <= box + 1.5;
+      const textWidth = Math.min(box, Math.ceil(lines.w) + 1);
+      fits.set(key, { inline, textWidth, width: Math.min(box, Math.max(textWidth, inline ? Math.ceil(lines.last + GAP + metaW) : metaW)) });
+    }
+  }
+  const f = box ? fits.get(key) : undefined;
+
+  const onTextLayout = (e: TextLayoutEvent) => {
+    const ls = e.nativeEvent.lines;
+    if (!ls.length || (f && f !== 'natural')) return;
+    setLines({ w: Math.max(...ls.map((l) => l.width)), last: ls[ls.length - 1].width, n: ls.length, for: `${size}|${text}` });
+  };
+  const onBox = (e: LayoutChangeEvent) => { if (!f || f === 'natural') setBox(e.nativeEvent.layout.width); };
+  const onMeta = (e: LayoutChangeEvent) => setMetaW(Math.ceil(e.nativeEvent.layout.width));
+
+  const body = (
+    <Text onTextLayout={Platform.OS === 'web' ? undefined : onTextLayout} style={[{ ...ts, color }, f && f !== 'natural' ? { width: f.textWidth } : { flexShrink: 1 }]}>
+      <Linkified text={text} color={color} />
+    </Text>
+  );
+  if (f && f !== 'natural') {
+    return (
+      <View style={{ width: f.width }}>
+        {body}
+        <View onLayout={onMeta} style={f.inline ? { position: 'absolute', right: 0, bottom: 0 } : { alignSelf: 'flex-end', marginTop: 1 }}>{meta}</View>
+      </View>
+    );
+  }
+  return (
+    <View onLayout={onBox} style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', columnGap: GAP }}>
+      {body}
+      <View onLayout={onMeta} style={{ marginLeft: 'auto', paddingTop: 2 }}>{meta}</View>
+    </View>
+  );
+}
 
 const SITE = /^https?:\/\/(?:www\.)?dualsphere(?:-[a-z0-9]+)?\.onrender\.com/i;
 

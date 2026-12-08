@@ -5,7 +5,8 @@ import { get } from '@/lib/api';
 import { rtc } from '@/lib/rtc';
 import { getSocket } from '@/lib/socket';
 import * as Notifications from 'expo-notifications';
-import { ACCEPT_ACTION, DECLINE_ACTION, dismissCallNotifications, isCallPush } from '@/lib/push';
+import { router } from 'expo-router';
+import { ACCEPT_ACTION, DECLINE_ACTION, dismissCallNotifications, isCallPush, isMessagePush } from '@/lib/push';
 import { useAuth } from './auth';
 import { useToast } from './toast';
 
@@ -561,6 +562,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const handle = (r: Notifications.NotificationResponse) => {
       const d = r.notification.request.content.data;
       void Notifications.dismissNotificationAsync(r.notification.request.identifier).catch(() => {});
+      // New-message notification → open that chat (a moment later on cold start, once navigation is mounted)
+      if (isMessagePush(d)) { setTimeout(() => router.push(`/messages/${d.conversationId}`), 300); return; }
       if (!isCallPush(d)) return;
       const ringingHere = callRef.current?.callId === d.callId && phaseRef.current === 'incoming';
       if (r.actionIdentifier === DECLINE_ACTION) {

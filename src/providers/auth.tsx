@@ -72,9 +72,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Re-checked whenever the app comes back on screen, in case the system stopped the service.
   useEffect(() => {
     if (!user) return;
-    void startCallService();
+    void startCallService(user.id);
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') void startCallService();
+      if (st === 'active') void startCallService(user.id);
     });
     return () => sub.remove();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps

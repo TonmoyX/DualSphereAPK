@@ -166,6 +166,9 @@ export interface SelfUser extends PublicUser, ProfileDetails {
   gender: string | null;
   anonAvailableAt: string;
   canPostAnonymously: boolean;
+  /** Chat privacy (missing on older APIs → true / 'everyone') */
+  readReceipts?: boolean;
+  messagePrivacy?: 'everyone' | 'friends';
 }
 
 export interface Comment {

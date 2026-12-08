@@ -5,7 +5,8 @@ import { AppState, Platform } from 'react-native';
 import { del, post } from './api';
 
 /**
- * Push notifications — used to ring incoming calls when the app is in the background, closed, or the screen is off.
+ * Notifications — ring incoming calls and show new messages when the app is in the background, closed, or the screen
+ * is off (posted locally by the background service, see call-service / message-notify).
  * The backend sends the push (via Expo's push service) at the same moment it rings over the socket; while the app is
  * open the socket rings in-app and the push banner is suppressed.
  *
@@ -16,6 +17,17 @@ export const CALL_CHANNEL = 'calls_v1';
 export const CALL_CATEGORY = 'incoming_call';
 export const ACCEPT_ACTION = 'accept';
 export const DECLINE_ACTION = 'decline';
+/** New-message notifications (with sound / silent — Chat settings → Sound). */
+export const MSG_CHANNEL = 'messages_v1';
+export const MSG_SILENT_CHANNEL = 'messages_silent_v1';
+export const msgNotificationId = (conversationId: string) => `msg-${conversationId}`;
+
+export interface MessagePushData {
+  type: 'message';
+  conversationId: string;
+}
+export const isMessagePush = (d: unknown): d is MessagePushData =>
+  !!d && typeof d === 'object' && (d as { type?: unknown }).type === 'message' && typeof (d as { conversationId?: unknown }).conversationId === 'string';
 
 export interface CallPushData {
   type: 'call';
@@ -31,7 +43,8 @@ export const isCallPush = (d: unknown): d is CallPushData =>
 Notifications.setNotificationHandler({
   handleNotification: async (n) => {
     const foreground = AppState.currentState === 'active';
-    const silent = foreground && isCallPush(n.request.content.data);
+    const d = n.request.content.data;
+    const silent = foreground && (isCallPush(d) || isMessagePush(d)); // in-app banner / toast instead
     return { shouldShowBanner: !silent, shouldShowList: !silent, shouldPlaySound: !silent, shouldSetBadge: false };
   },
 });
@@ -52,6 +65,25 @@ function setup() {
           vibrationPattern: [0, 1000, 800, 1000, 800, 1000, 800, 1000],
           enableVibrate: true,
           showBadge: false,
+        });
+        await Notifications.setNotificationChannelAsync(MSG_CHANNEL, {
+          name: 'Messages',
+          description: 'New messages in your chats',
+          importance: AndroidImportance.HIGH,
+          lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
+          sound: 'default',
+          enableVibrate: true,
+          vibrationPattern: [0, 250, 150, 250],
+          showBadge: true,
+        });
+        await Notifications.setNotificationChannelAsync(MSG_SILENT_CHANNEL, {
+          name: 'Messages (silent)',
+          description: 'New messages when chat sounds are off',
+          importance: AndroidImportance.DEFAULT,
+          lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
+          sound: null,
+          enableVibrate: false,
+          showBadge: true,
         });
         await Notifications.setNotificationChannelAsync('default', {
           name: 'General',

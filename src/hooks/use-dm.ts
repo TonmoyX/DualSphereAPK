@@ -1,7 +1,11 @@
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { post } from '@/lib/api';
+import { callServiceRunning } from '@/lib/call-service';
+import { getChatPrefs } from '@/lib/chat-prefs';
+import { notifyMessage } from '@/lib/message-notify';
 import { appendMessage, dmKeys, patchConversation, patchMessage, patchPresence, removeMessage, typingKey, type TypingMap } from '@/lib/dm';
 import { getSocket } from '@/lib/socket';
 import type { ChatMessage, Conversation, MessagePage } from '@/lib/types';
@@ -46,9 +50,11 @@ export function useDmRealtime(myId: string | undefined) {
       refreshLists();
       const viewing = pathRef.current === `/messages/${conversationId}`;
       if (viewing && message.sender?.id !== myId) void post(`/conversations/${conversationId}/read`).catch(() => {});
+      // In the background without the service (it posts these itself when running) → phone notification
+      if (AppState.currentState !== 'active') { if (!callServiceRunning()) void notifyMessage({ conversationId, message }); return; }
       if (!viewing && message.sender && message.sender.id !== myId && message.kind !== 'system' && message.kind !== 'call') {
         const conv = qc.getQueryData<Conversation>(dmKeys.conv(conversationId));
-        if (conv?.muted) return;
+        if (conv?.muted || !getChatPrefs().inApp) return;
         const body = message.kind === 'heart' ? '❤️' : message.content || (message.media.length ? 'Sent an attachment' : '');
         toast({ text: `${message.sender.displayName}: ${body.length > 60 ? `${body.slice(0, 60)}…` : body}`, kind: 'info', action: { label: 'Reply', onPress: () => router.push(`/messages/${conversationId}`) } });
       }

@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import { API_URL, getAccessToken } from './api';
+import { API_URL, freshAccessToken } from './api';
 
 let socket: Socket | null = null;
 
@@ -8,7 +8,8 @@ export function getSocket(): Socket {
   if (!socket) {
     socket = io(API_URL, {
       transports: ['websocket'],
-      auth: (cb) => cb({ token: getAccessToken() ?? '' }),
+      // refreshed before every (re)connect — see freshAccessToken
+      auth: (cb) => void freshAccessToken().then((token) => cb({ token: token ?? '' }), () => cb({ token: '' })),
     });
   }
   return socket;

@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-quer
 import { format, isToday, isYesterday } from 'date-fns';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ArrowDown, BellOff, BellRing, ChevronDown, ChevronLeft, ChevronUp, Info, MoreVertical, Phone, Pin, PinOff, Search, Trash2, User, Video, X } from 'lucide-react-native';
+import { clearMessageNotification } from '@/lib/message-notify';
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { Animated, FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { Composer, type SendPayload } from '@/components/chat/composer';
@@ -98,6 +99,9 @@ export default function Thread() {
     if (lastSeen.current && !atBottomRef.current && newest.sender?.id !== myId) setNewWhileUp((n) => n + 1);
     lastSeen.current = newest.id;
   }, [newest, myId]);
+
+  // Opened the chat → clear its phone notification
+  useEffect(() => { void clearMessageNotification(id); }, [id, newest?.id]);
 
   // Read receipts
   useEffect(() => {

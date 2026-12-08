@@ -85,6 +85,7 @@ function Root() {
           <Stack.Screen name="c/[slug]" />
           <Stack.Screen name="saved" />
           <Stack.Screen name="settings" />
+          <Stack.Screen name="chat-settings" />
         </Stack.Protected>
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" />

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { BellOff, BellRing, Check, CheckCheck, Pin, PinOff, Plus, Search, Trash2, Users } from 'lucide-react-native';
+import { BellOff, BellRing, Check, CheckCheck, Pin, PinOff, Plus, Search, Settings2, Trash2, Users } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { ConversationAvatar, NewChatSheet } from '@/components/chat/dialogs';
@@ -42,11 +42,14 @@ export default function Inbox() {
   return (
     <View style={{ flex: 1, backgroundColor: c.card }}>
       <TopBar active="messages" />
-      <View style={{ paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.muted, borderRadius: 999, paddingHorizontal: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8 }}>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', backgroundColor: c.muted, borderRadius: 999, paddingHorizontal: 12 }}>
           <Search size={16} color={c.mutedFg} />
           <TextInput value={q} onChangeText={setQ} placeholder="Search" placeholderTextColor={c.mutedFg} style={{ flex: 1, height: 40, marginLeft: 8, color: c.foreground, fontSize: 14 }} />
         </View>
+        <Pressable onPress={() => router.push('/chat-settings')} accessibilityLabel="Chat settings" hitSlop={6} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.muted, alignItems: 'center', justifyContent: 'center' }}>
+          <Settings2 size={19} color={c.foreground} />
+        </Pressable>
       </View>
       <View style={{ flexDirection: 'row', gap: 4, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: c.border }}>
         {(['primary', 'requests'] as const).map((f) => {

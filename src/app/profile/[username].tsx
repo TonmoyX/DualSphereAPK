@@ -174,8 +174,9 @@ export default function ProfilePage() {
         </View>
 
         <View style={{ paddingHorizontal: 16, paddingBottom: 16 }}>
-          {/* Avatar */}
-          <View style={{ marginTop: -64, alignSelf: 'flex-start' }}>
+          {/* Avatar, with the name and @username on its right (below the cover) */}
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 12 }}>
+          <View style={{ marginTop: -64 }}>
             <Pressable onPress={() => u.avatarUrl && setViewer(u.avatarUrl)} accessibilityLabel="View profile picture" style={{ borderRadius: 64, borderWidth: 5, borderColor: c.card, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 16, elevation: 8 }}>
               <Avatar uri={u.avatarUrl} name={u.displayName} size={118} />
             </Pressable>
@@ -193,15 +194,18 @@ export default function ProfilePage() {
               </Pressable>
             ) : null}
           </View>
-
-          {/* Name, handle and stats */}
-          <View style={{ marginTop: 12 }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              <Text style={{ fontSize: 30, lineHeight: 36, fontWeight: '700', color: c.foreground, flexShrink: 1 }}>{u.displayName}</Text>
-              {u.isVerified && <Verified />}
-              <RoleBadge role={u.role} />
+            <View style={{ flex: 1, minWidth: 0, paddingBottom: 8 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2 }}>
+                <Text numberOfLines={2} style={{ fontSize: 22, lineHeight: 27, fontWeight: '700', color: c.foreground, flexShrink: 1 }}>{u.displayName}</Text>
+                {u.isVerified && <Verified />}
+                <RoleBadge role={u.role} />
+              </View>
+              <Text numberOfLines={1} style={{ marginTop: 2, fontSize: 15, color: c.mutedFg }}>@{u.username}</Text>
             </View>
-            <Text style={{ marginTop: 2, fontSize: 15, color: c.mutedFg }}>@{u.username}</Text>
+          </View>
+
+          {/* Stats */}
+          <View style={{ marginTop: 10 }}>
             {!restricted && (
               <View style={{ marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4 }}>
                 {u.follow?.followers != null && (

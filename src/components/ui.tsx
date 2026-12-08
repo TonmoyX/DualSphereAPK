@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { BadgeCheck, ShieldCheck, VenetianMask, X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/lib/theme';
 
@@ -149,7 +149,12 @@ export function Sheet({ open, onClose, title, children, full, scroll = false }: 
               </Pressable>
             </View>
           )}
-          <View style={scroll || full ? { flex: 1 } : undefined}>{children}</View>
+          {/* scroll: as tall as its content up to the sheet's max height, then it scrolls (flex: 1 would collapse to 0) */}
+          {scroll && !full ? (
+            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 8 }}>{children}</ScrollView>
+          ) : (
+            <View style={full ? { flex: 1 } : undefined}>{children}</View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>

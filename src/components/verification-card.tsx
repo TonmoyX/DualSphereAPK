@@ -81,6 +81,9 @@ export function VerificationCard({ displayName }: { displayName: string }) {
           </View>
           <Text style={{ color: c.mutedFg, fontSize: 13 }}>Why should this account be verified?</Text>
           <Input value={reason} onChangeText={setReason} multiline maxLength={1500} placeholder="Who you are, what you do, why people look for you (at least 20 characters)" style={{ minHeight: 100, textAlignVertical: 'top' }} />
+          <Text style={{ color: reason.trim().length >= 20 ? c.mutedFg : c.destructive, fontSize: 12, marginTop: -6, textAlign: 'right' }}>
+            {reason.trim().length >= 20 ? `${reason.trim().length}/1500` : `At least 20 characters (${20 - reason.trim().length} more)`}
+          </Text>
           <Text style={{ color: c.mutedFg, fontSize: 13 }}>A link that shows who you are (optional)</Text>
           <Input value={link} onChangeText={setLink} placeholder="https://" autoCapitalize="none" keyboardType="url" />
           <Button title="Send request" onPress={() => apply.mutate()} loading={apply.isPending} disabled={reason.trim().length < 20 || fullName.trim().length < 2} />

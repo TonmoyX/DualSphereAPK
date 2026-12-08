@@ -195,10 +195,19 @@ export default function ProfilePage() {
             ) : null}
           </View>
             <View style={{ flex: 1, minWidth: 0, paddingBottom: 8 }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6, rowGap: 2 }}>
-                <Text numberOfLines={2} style={{ fontSize: 22, lineHeight: 27, fontWeight: '700', color: c.foreground, flexShrink: 1 }}>{u.displayName}</Text>
-                {u.isVerified && <Verified />}
-                <RoleBadge role={u.role} />
+              {/* One line: long names shrink a little to fit, then end in "…"; the badge always stays right after the name */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
+                  ellipsizeMode="tail"
+                  style={{ fontSize: 22, lineHeight: 27, fontWeight: '700', color: c.foreground, flexShrink: 1 }}
+                >
+                  {u.displayName}
+                </Text>
+                {u.isVerified && <View style={{ flexShrink: 0 }}><Verified /></View>}
+                {!!u.role && u.role !== 'user' && <View style={{ flexShrink: 0 }}><RoleBadge role={u.role} /></View>}
               </View>
               <Text numberOfLines={1} style={{ marginTop: 2, fontSize: 15, color: c.mutedFg }}>@{u.username}</Text>
             </View>

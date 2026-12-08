@@ -31,8 +31,7 @@ export function BottomNav({ active, onTab, collapsible = true, blurTarget }: {
   const { data: fc } = useQuery({ queryKey: ['friends', 'counts'], queryFn: () => get<{ incoming: number }>('/friends/counts'), enabled: !!user, refetchInterval: 120_000 });
   const badges: Partial<Record<TabName, number>> = { notifications: unread?.count, friends: fc?.incoming };
   const bottom = navBottom(insets.bottom);
-  const overVideo = active === 'reels'; // dark glass over the black reels page
-  const idle = overVideo ? 'rgba(255,255,255,0.75)' : c.mutedFg;
+  const overVideo = active === 'reels'; // dark glass over the black reels page (icons and the circle keep the same colours)
 
   return (
     <Animated.View
@@ -56,9 +55,9 @@ export function BottomNav({ active, onTab, collapsible = true, blurTarget }: {
               accessibilityState={{ selected: on }}
               accessibilityLabel={LABELS[name]}
             >
-              <View style={[styles.pill, on && { backgroundColor: overVideo ? 'rgba(255,255,255,0.18)' : c.primary + '24' }]}>
+              <View style={[styles.pill, on && { backgroundColor: c.primary + '33', borderColor: c.primary + '66' }]}>
                 {Icon ? (
-                  <Icon size={25} color={on ? (overVideo ? '#fff' : c.primary) : idle} strokeWidth={on ? 2.4 : 2} />
+                  <Icon size={25} color={on ? c.primary : c.mutedFg} strokeWidth={on ? 2.4 : 2} />
                 ) : (
                   <View style={{ borderRadius: 16, borderWidth: 2, borderColor: on ? c.primary : 'transparent' }}>
                     <Avatar uri={user?.avatarUrl} name={user?.displayName ?? '?'} size={28} />
@@ -77,5 +76,6 @@ export function BottomNav({ active, onTab, collapsible = true, blurTarget }: {
 const styles = StyleSheet.create({
   bar: { flexDirection: 'row', paddingHorizontal: 4 },
   tab: { flex: 1, height: NAV_H, alignItems: 'center', justifyContent: 'center' },
-  pill: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  // A crisp circle behind the selected icon: tinted fill + a thin edge so it reads clearly on the glass
+  pill: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
 });

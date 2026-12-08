@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Mic, MicOff, Minimize2, Phone, PhoneOff, SwitchCamera, Users, Video, VideoOff, Volume2, VolumeX } from 'lucide-react-native';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, Modal, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { rtc } from '@/lib/rtc';
 import type { CallUser, DirectCall, Phase, Tile } from '@/providers/calls';
@@ -129,6 +129,13 @@ export function CallScreen({ call, phase, status, localStream, remoteStream, rem
   const insets = useSafeAreaInsets();
   const showLocal = controls.cameraOn && !!localStream;
   const ended = phase === 'ended';
+  const [fill, setFill] = useState(false);
+  const lastTap = useRef(0);
+  const onVideoTap = () => {
+    const now = Date.now();
+    if (now - lastTap.current < 300) setFill((f) => !f);
+    lastTap.current = now;
+  };
 
   return (
     <>
@@ -138,7 +145,10 @@ export function CallScreen({ call, phase, status, localStream, remoteStream, rem
       <Modal visible={!minimized || ended} animationType="slide" statusBarTranslucent onRequestClose={() => onMinimize(true)}>
         <View style={{ flex: 1, backgroundColor: '#000' }}>
           {remoteVideo && remoteStream ? (
-            <rtc.Video stream={remoteStream} fit="cover" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+            // Their video, centred on screen (whole picture); double-tap to fill the screen
+            <Pressable onPress={onVideoTap} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
+              <rtc.Video stream={remoteStream} fit={fill ? 'cover' : 'contain'} style={{ width: '100%', height: '100%' }} />
+            </Pressable>
           ) : (
             <LinearGradient colors={BG} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
           )}
@@ -168,9 +178,9 @@ export function CallScreen({ call, phase, status, localStream, remoteStream, rem
             {!ended && <ControlBar {...controls} onEnd={onHangUp} endLabel="End" />}
           </View>
           {showLocal && (
-            <View style={{ position: 'absolute', right: 16, top: insets.top + 64, width: 110, height: 160, borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', backgroundColor: '#111' }}>
+            <DraggablePip top={insets.top + 64} bottom={insets.bottom + 130}>
               <rtc.Video stream={localStream} mirror fit="cover" style={{ width: '100%', height: '100%' }} />
-            </View>
+            </DraggablePip>
           )}
         </View>
       </Modal>
@@ -243,3 +253,51 @@ export function GroupCallScreen({ title, connecting, elapsed, tiles, localStream
   );
 }
 
+const PIP_W = 110;
+const PIP_H = 160;
+const PIP_MARGIN = 12;
+/** My camera preview: drag it anywhere on the screen (kept inside the edges, clear of the top bar and controls). */
+function DraggablePip({ top, bottom, children }: { top: number; bottom: number; children: ReactNode }) {
+  const { width, height } = useWindowDimensions();
+  const [pos] = useState(() => new Animated.ValueXY({ x: width - PIP_W - 16, y: top }));
+  // Plain mutable drag state, read only inside the gesture handlers
+  const [drag] = useState(() => ({ start: { x: 0, y: 0 }, bounds: { minX: 0, maxX: 0, minY: 0, maxY: 0 } }));
+  const clamp = (v: number, a: number, b: number) => Math.min(Math.max(v, a), b);
+  const [pan] = useState(() =>
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) + Math.abs(g.dy) > 2,
+      onPanResponderGrant: () => {
+        pos.stopAnimation((v) => { drag.start = v; });
+      },
+      onPanResponderMove: (_e, g) => {
+        const b = drag.bounds;
+        pos.setValue({ x: clamp(drag.start.x + g.dx, b.minX, b.maxX), y: clamp(drag.start.y + g.dy, b.minY, b.maxY) });
+      },
+      onPanResponderRelease: () => {},
+      onPanResponderTerminationRequest: () => false,
+    }),
+  );
+  // New edges (first render, rotation, window resize): remember them and pull it back inside
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability -- plain drag state, only read by the gesture handlers
+    drag.bounds = { minX: PIP_MARGIN, maxX: width - PIP_W - PIP_MARGIN, minY: top, maxY: Math.max(top, height - bottom - PIP_H) };
+    pos.stopAnimation((v) => {
+      const b = drag.bounds;
+      Animated.spring(pos, { toValue: { x: clamp(v.x, b.minX, b.maxX), y: clamp(v.y, b.minY, b.maxY) }, useNativeDriver: false }).start();
+    });
+  }, [width, height, top, bottom]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <Animated.View
+      {...pan.panHandlers}
+      style={{
+        position: 'absolute', left: 0, top: 0, width: PIP_W, height: PIP_H, transform: pos.getTranslateTransform(),
+        borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: 'rgba(255,255,255,0.6)', backgroundColor: '#111',
+        elevation: 8, shadowColor: '#000', shadowOpacity: 0.35, shadowRadius: 10, shadowOffset: { width: 0, height: 4 },
+        ...(Platform.OS === 'web' ? ({ cursor: 'grab', touchAction: 'none', userSelect: 'none' } as object) : null),
+      }}
+    >
+      <View pointerEvents="none" style={{ flex: 1 }}>{children}</View>
+    </Animated.View>
+  );
+}

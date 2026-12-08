@@ -58,37 +58,41 @@ export function Glass({ children, target, radius = 999, style, contentStyle, dar
   const isDark = dark ?? theme.isDark;
   // Real blur everywhere except Android without a target
   const blurred = Platform.OS !== 'android' || !!target;
-  // Light glass stays clear (a faint white wash over the blur, bright rim, soft shadow) so the page reads through it;
-  // dark glass is a smoky tint. Without real blur (Android, no target) both turn frosted and mostly opaque.
-  const veil = isDark ? `rgba(22,22,30,${blurred ? 0.14 : 0.86})` : `rgba(255,255,255,${blurred ? 0.06 : 0.86})`;
+  // Like macOS / iOS glass: a heavy blur of whatever is behind, a thin see-through tint, and a bright glassy rim —
+  // brightest along the top-left edge, fading towards the bottom-right — plus a soft inner glow and a drop shadow.
+  // Without real blur (Android, no target) the tint turns frosted and mostly opaque.
+  const veil = isDark ? `rgba(28,30,38,${blurred ? 0.22 : 0.88})` : `rgba(246,247,250,${blurred ? 0.16 : 0.88})`;
   const sheen: [string, string, string] = isDark
-    ? ['rgba(255,255,255,0.14)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.06)']
-    : ['rgba(255,255,255,0.42)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0.18)'];
+    ? ['rgba(255,255,255,0.12)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.06)']
+    : ['rgba(255,255,255,0.38)', 'rgba(255,255,255,0.06)', 'rgba(255,255,255,0.2)'];
+  const rim = isDark
+    ? { borderTopColor: 'rgba(255,255,255,0.32)', borderLeftColor: 'rgba(255,255,255,0.2)', borderRightColor: 'rgba(255,255,255,0.1)', borderBottomColor: 'rgba(255,255,255,0.16)' }
+    : { borderTopColor: 'rgba(255,255,255,1)', borderLeftColor: 'rgba(255,255,255,0.85)', borderRightColor: 'rgba(255,255,255,0.5)', borderBottomColor: 'rgba(255,255,255,0.7)' };
   return (
-    <View style={[styles.shadow, { borderRadius: radius }, isDark && { shadowOpacity: 0.45 }, style]}>
-      <View style={[styles.clip, { borderRadius: radius, borderColor: isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.08)' }]}>
+    <View style={[{ borderRadius: radius, boxShadow: isDark ? '0 10px 30px rgba(0,0,0,0.5)' : '0 10px 30px rgba(15,23,42,0.16), 0 1px 3px rgba(15,23,42,0.1)' }, style]}>
+      <View style={{ borderRadius: radius, overflow: 'hidden' }}>
         <BlurView
-          intensity={Platform.OS === 'web' ? 55 : 70}
+          intensity={80}
           tint={isDark ? 'dark' : 'default'}
           blurMethod={target ? 'dimezisBlurView' : 'none'}
           blurTarget={target ?? undefined}
           style={StyleSheet.absoluteFill}
         />
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
-        <LinearGradient pointerEvents="none" colors={sheen} locations={[0, 0.5, 1]} style={StyleSheet.absoluteFill} />
-        {/* thin inner rim, brighter on top — the "liquid" edge */}
-        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, borderWidth: 1, borderTopWidth: 1.5, borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.7)', borderTopColor: isDark ? 'rgba(255,255,255,0.18)' : '#fff' }]} />
+        <LinearGradient pointerEvents="none" colors={sheen} locations={[0, 0.5, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+        {/* the glass rim + inner glow */}
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, rim, {
+            borderRadius: radius, borderWidth: 1.5,
+            boxShadow: isDark ? 'inset 0 0 12px rgba(255,255,255,0.07)' : 'inset 0 0 14px rgba(255,255,255,0.55)',
+          }]}
+        />
         <View style={contentStyle}>{children}</View>
       </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  // Android draws elevation shadows through translucent views (dark smudge) → shadow on iOS / web only
-  shadow: { shadowColor: '#000', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 6 } },
-  clip: { overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth * 2 },
-});
 
 // ── Room for the floating tab bar at the bottom of scrolling content ──
 export const NAV_H = 62;

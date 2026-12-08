@@ -5,7 +5,8 @@ import * as SecureStore from 'expo-secure-store';
 import { AppState, Platform } from 'react-native';
 import BackgroundService from 'react-native-background-actions';
 import { clearMessageNotification, forgetConversation, notifyMessage, setNotifyUser } from './message-notify';
-import { CALL_CATEGORY, CALL_CHANNEL, dismissCallNotifications, registerForPush } from './push';
+import { getChatPrefs } from './chat-prefs';
+import { CALL_CATEGORY, dismissCallNotifications, notificationChannel, registerForPush } from './push';
 import { getSocket } from './socket';
 
 /**
@@ -33,19 +34,21 @@ const ringing = new Map<string, { title: string; kind: 'audio' | 'video'; notifi
 async function onIncoming(p: IncomingCall) {
   if (AppState.currentState === 'active' || ringing.has(p.callId)) return; // on screen: the in-app banner rings
   const title = p.from?.displayName || 'DualSphere';
+  const { callSound, callVibrate } = getChatPrefs(); // Chat settings → Calls
   try {
+    const channelId = await notificationChannel('call', callSound, callVibrate);
     const notificationId = await Notifications.scheduleNotificationAsync({
       content: {
         title,
         body: p.kind === 'video' ? 'Incoming video call' : 'Incoming voice call',
         data: { type: 'call', callId: p.callId, conversationId: p.conversationId, kind: p.kind },
         categoryIdentifier: CALL_CATEGORY,
-        sound: 'default',
+        sound: callSound ? 'default' : false,
         priority: AndroidNotificationPriority.MAX,
-        vibrate: [0, 1000, 800, 1000, 800, 1000],
+        vibrate: callVibrate ? [0, 1000, 800, 1000, 800, 1000] : undefined,
         autoDismiss: true,
       },
-      trigger: { channelId: CALL_CHANNEL },
+      trigger: { channelId },
     });
     ringing.set(p.callId, { title, kind: p.kind, notificationId });
   } catch {

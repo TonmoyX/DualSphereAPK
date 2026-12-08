@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { BadgeCheck, ShieldCheck, VenetianMask, X } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/lib/theme';
 
@@ -178,4 +178,21 @@ export function Divider({ style }: { style?: StyleProp<ViewStyle> }) {
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
   return <View style={[{ backgroundColor: c.card, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }, style]}>{children}</View>;
+}
+
+/** On/off switch: brand colour when on, a clear grey track when off (same look on Android, iOS and web). */
+export function Toggle({ value, onValueChange, disabled }: { value: boolean; onValueChange: (v: boolean) => void; disabled?: boolean }) {
+  const { c } = useTheme();
+  const off = c.mutedFg + '73';
+  return (
+    <Switch
+      value={value}
+      disabled={disabled}
+      onValueChange={onValueChange}
+      trackColor={{ false: off, true: c.primary }}
+      thumbColor="#ffffff"
+      ios_backgroundColor={off}
+      {...({ activeThumbColor: '#ffffff' } as object)}
+    />
+  );
 }

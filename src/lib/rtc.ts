@@ -12,7 +12,7 @@ try {
   webrtc = null;
 }
 
-type InCall = { start: (o?: { media?: 'audio' | 'video' }) => void; stop: () => void; setForceSpeakerphoneOn: (on: boolean) => void; setKeepScreenOn: (on: boolean) => void };
+type InCall = { start: (o?: { media?: 'audio' | 'video' }) => void; stop: () => void; startRingback: (t?: string) => void; stopRingback: () => void; setForceSpeakerphoneOn: (on: boolean) => void; setKeepScreenOn: (on: boolean) => void };
 let incall: InCall | null = null;
 if (NativeModules.InCallManager) {
   try {
@@ -37,7 +37,10 @@ export const rtc: RtcApi = {
   RemoteAudio: () => null, // native plays remote audio by itself
   audioStart: (kind) => { incall?.start({ media: kind }); incall?.setKeepScreenOn(true); incall?.setForceSpeakerphoneOn(kind === 'video'); },
   setSpeaker: (on) => incall?.setForceSpeakerphoneOn(on),
-  audioStop: () => { incall?.setKeepScreenOn(false); incall?.stop(); },
+  audioStop: () => { incall?.stopRingback(); incall?.setKeepScreenOn(false); incall?.stop(); },
+  // Standard ringback tone on the voice-call stream → earpiece, or the loudspeaker once the speaker is on
+  ringbackStart: () => incall?.startRingback('_DTMF_'),
+  ringbackStop: () => incall?.stopRingback(),
   canSwitchCamera: true,
   switchCamera: (track) => (track as unknown as { _switchCamera?: () => void })._switchCamera?.(),
   speakerControl: !!incall,

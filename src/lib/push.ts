@@ -13,13 +13,34 @@ import { del, post } from './api';
  * Android delivery needs Firebase (FCM) credentials on the EAS project + google-services.json in the build. Without
  * them getExpoPushTokenAsync rejects — we just skip registration, everything else keeps working.
  */
-export const CALL_CHANNEL = 'calls_v1';
 export const CALL_CATEGORY = 'incoming_call';
 export const ACCEPT_ACTION = 'accept';
 export const DECLINE_ACTION = 'decline';
-/** New-message notifications (with sound / silent — Chat settings → Sound). */
-export const MSG_CHANNEL = 'messages_v1';
-export const MSG_SILENT_CHANNEL = 'messages_silent_v1';
+/**
+ * Android fixes a channel's sound and vibration once it exists, so each sound × vibration choice in Chat settings
+ * gets its own channel (created when first used): e.g. msg_s1v0 = message, sound on, vibration off.
+ */
+const channelIds = new Set<string>();
+export async function notificationChannel(kind: 'msg' | 'call', sound: boolean, vibrate: boolean): Promise<string> {
+  const id = `${kind}_s${sound ? 1 : 0}v${vibrate ? 1 : 0}`;
+  if (Platform.OS !== 'android' || channelIds.has(id)) return id;
+  const call = kind === 'call';
+  const style = sound && vibrate ? '' : sound ? ' (no vibration)' : vibrate ? ' (vibrate only)' : ' (silent)';
+  await Notifications.setNotificationChannelAsync(id, {
+    name: (call ? 'Incoming calls' : 'Messages') + style,
+    description: call ? 'Rings when someone calls you on DualSphere' : 'New messages in your chats',
+    importance: call ? AndroidImportance.MAX : AndroidImportance.HIGH,
+    lockscreenVisibility: call ? AndroidNotificationVisibility.PUBLIC : AndroidNotificationVisibility.PRIVATE,
+    bypassDnd: call,
+    sound: sound ? 'default' : null,
+    audioAttributes: sound ? { usage: call ? AndroidAudioUsage.NOTIFICATION_RINGTONE : AndroidAudioUsage.NOTIFICATION } : undefined,
+    enableVibrate: vibrate,
+    vibrationPattern: vibrate ? (call ? [0, 1000, 800, 1000, 800, 1000] : [0, 250, 150, 250]) : null,
+    showBadge: !call,
+  }).catch(() => {});
+  channelIds.add(id);
+  return id;
+}
 export const msgNotificationId = (conversationId: string) => `msg-${conversationId}`;
 
 export interface MessagePushData {
@@ -54,37 +75,8 @@ function setup() {
   if (!setupDone) {
     setupDone = (async () => {
       if (Platform.OS === 'android') {
-        await Notifications.setNotificationChannelAsync(CALL_CHANNEL, {
-          name: 'Incoming calls',
-          description: 'Rings when someone calls you on DualSphere',
-          importance: AndroidImportance.MAX,
-          lockscreenVisibility: AndroidNotificationVisibility.PUBLIC,
-          bypassDnd: true,
-          sound: 'default',
-          audioAttributes: { usage: AndroidAudioUsage.NOTIFICATION_RINGTONE },
-          vibrationPattern: [0, 1000, 800, 1000, 800, 1000, 800, 1000],
-          enableVibrate: true,
-          showBadge: false,
-        });
-        await Notifications.setNotificationChannelAsync(MSG_CHANNEL, {
-          name: 'Messages',
-          description: 'New messages in your chats',
-          importance: AndroidImportance.HIGH,
-          lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
-          sound: 'default',
-          enableVibrate: true,
-          vibrationPattern: [0, 250, 150, 250],
-          showBadge: true,
-        });
-        await Notifications.setNotificationChannelAsync(MSG_SILENT_CHANNEL, {
-          name: 'Messages (silent)',
-          description: 'New messages when chat sounds are off',
-          importance: AndroidImportance.DEFAULT,
-          lockscreenVisibility: AndroidNotificationVisibility.PRIVATE,
-          sound: null,
-          enableVibrate: false,
-          showBadge: true,
-        });
+        await Notifications.deleteNotificationChannelAsync('calls_v1').catch(() => {}); // old channel (always vibrated)
+        await notificationChannel('call', true, false); // default (sound, no vibration) — also used by server pushes
         await Notifications.setNotificationChannelAsync('default', {
           name: 'General',
           importance: AndroidImportance.HIGH,

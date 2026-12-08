@@ -28,6 +28,32 @@ function RemoteAudio({ stream }: { stream: MediaStream | null }) {
   return createElement('audio', { ref, autoPlay: true, playsInline: true, style: { display: 'none' } });
 }
 
+// Browsers can't pick the earpiece, so "earpiece" = quiet and "speaker" = loud (same as the call audio above)
+let ringback: { stop: () => void; setLoud: (on: boolean) => void } | null = null;
+function startRingback() {
+  const AC = (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
+  if (!AC) return null;
+  const ctx = new AC();
+  const out = ctx.createGain();
+  const level = (on: boolean) => (on ? 0.07 : 0.018);
+  out.gain.value = level(speakerOn);
+  out.connect(ctx.destination);
+  let stopped = false;
+  const cycle = () => {
+    if (stopped) return;
+    const oscs = [440, 480].map((f) => { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(out); o.start(); return o; });
+    setTimeout(() => oscs.forEach((o) => o.stop()), 1500);
+  };
+  cycle();
+  const t = setInterval(cycle, 4000);
+  const max = setTimeout(() => self.stop(), 60_000);
+  const self = {
+    stop: () => { if (stopped) return; stopped = true; clearInterval(t); clearTimeout(max); void ctx.close().catch(() => {}); if (ringback === self) ringback = null; },
+    setLoud: (on: boolean) => { out.gain.value = level(on); },
+  };
+  return self;
+}
+
 export const rtc: RtcApi = {
   available: ok,
   unavailableReason: "This browser can't make calls.",
@@ -37,8 +63,10 @@ export const rtc: RtcApi = {
   Video,
   RemoteAudio,
   audioStart: (kind) => rtc.setSpeaker(kind === 'video'),
-  setSpeaker: (on) => { speakerOn = on; audios.forEach((a) => (a.volume = on ? 1 : 0.35)); },
-  audioStop: () => {},
+  setSpeaker: (on) => { speakerOn = on; audios.forEach((a) => (a.volume = on ? 1 : 0.35)); ringback?.setLoud(on); },
+  audioStop: () => ringback?.stop(),
+  ringbackStart: () => { ringback?.stop(); ringback = startRingback(); },
+  ringbackStop: () => ringback?.stop(),
   canSwitchCamera: false,
   switchCamera: () => {},
   speakerControl: true,

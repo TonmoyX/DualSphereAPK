@@ -3,7 +3,7 @@ import { AndroidNotificationPriority } from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 import { get } from './api';
 import { getChatPrefs } from './chat-prefs';
-import { MSG_CHANNEL, MSG_SILENT_CHANNEL, msgNotificationId } from './push';
+import { msgNotificationId, notificationChannel } from './push';
 import type { ChatMessage, Conversation } from './types';
 
 /**
@@ -74,6 +74,7 @@ export async function notifyMessage({ conversationId, message: m }: { conversati
   }
 
   try {
+    const channelId = await notificationChannel('msg', prefs.msgSound, prefs.msgVibrate);
     await Notifications.scheduleNotificationAsync({
       identifier: msgNotificationId(conversationId), // replaces this chat's previous notification
       content: {
@@ -81,12 +82,13 @@ export async function notifyMessage({ conversationId, message: m }: { conversati
         body,
         subtitle: count > 1 && prefs.preview ? `${count} new messages` : undefined,
         data: { type: 'message', conversationId },
-        sound: prefs.sound ? 'default' : false,
-        priority: prefs.sound ? AndroidNotificationPriority.HIGH : AndroidNotificationPriority.DEFAULT,
+        sound: prefs.msgSound ? 'default' : false,
+        vibrate: prefs.msgVibrate ? [0, 250, 150, 250] : undefined,
+        priority: AndroidNotificationPriority.HIGH,
         badge: count,
         autoDismiss: true,
       },
-      trigger: { channelId: prefs.sound ? MSG_CHANNEL : MSG_SILENT_CHANNEL },
+      trigger: { channelId },
     });
   } catch {
     // notifications blocked

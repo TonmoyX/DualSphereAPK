@@ -2,10 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight, ExternalLink, MessageCircle } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { BackBar } from '@/components/top-bar';
 import { VerificationCard } from '@/components/verification-card';
-import { Button, Card, Divider, Input, Sheet } from '@/components/ui';
+import { Button, Card, Divider, Input, Sheet, Toggle } from '@/components/ui';
 import { clearTokens, del, errorMessage, put, SITE_URL } from '@/lib/api';
 import { closeSocket } from '@/lib/socket';
 import { useTheme } from '@/lib/theme';
@@ -50,7 +50,7 @@ export default function Settings() {
         <Text style={{ color: c.foreground, fontWeight: '600', fontSize: 15 }}>{label}</Text>
         <Text style={{ color: c.mutedFg, fontSize: 12, marginTop: 2 }}>{hint}</Text>
       </View>
-      <Switch value={value} onValueChange={onChange} trackColor={{ true: c.primary }} />
+      <Toggle value={value} onValueChange={onChange} />
     </View>
   );
   const link = (label: string, path: string): ReactNode => (

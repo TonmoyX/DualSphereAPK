@@ -1,11 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react-native';
-import type { ReactNode } from 'react';
-import { Linking, Platform, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { BackBar } from '@/components/top-bar';
-import { Card, Divider } from '@/components/ui';
+import { Card, Divider, Toggle } from '@/components/ui';
 import { errorMessage, put } from '@/lib/api';
-import { setChatPrefs, TEXT_SIZES, useChatPrefs, type ChatPrefs } from '@/lib/chat-prefs';
+import { DEFAULT_CHAT_PREFS, setChatPrefs, TEXT_SIZES, useChatPrefs, type ChatPrefs } from '@/lib/chat-prefs';
+import { playMessageAlert, startRingtone } from '@/lib/sounds';
 import { useTheme } from '@/lib/theme';
 import type { SelfUser } from '@/lib/types';
 import { useAuth } from '@/providers/auth';
@@ -27,6 +28,18 @@ export default function ChatSettings() {
   const { user, setUser } = useAuth();
   const toast = useToast();
   const prefs = useChatPrefs();
+  // "Preview ringing" with the current Calls choices (3 s)
+  const stopRing = useRef<(() => void) | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const preview = () => {
+    stopRing.current?.();
+    if (previewing) { setPreviewing(false); return; }
+    const stop = startRingtone(prefs.callSound, prefs.callVibrate);
+    const t = setTimeout(() => { stop(); setPreviewing(false); }, 3000);
+    stopRing.current = () => { clearTimeout(t); stop(); };
+    setPreviewing(true);
+  };
+  useEffect(() => () => stopRing.current?.(), []);
   const save = useMutation({
     mutationFn: (body: Partial<SelfUser>) => put<{ user: SelfUser }>('/users/me', body),
     onMutate: (body) => { if (user) setUser({ ...user, ...body }); }, // instant switch
@@ -48,7 +61,7 @@ export default function ChatSettings() {
         <Text style={{ color: c.foreground, fontWeight: '600', fontSize: 15 }}>{label}</Text>
         {!!hint && <Text style={{ color: c.mutedFg, fontSize: 12, marginTop: 2 }}>{hint}</Text>}
       </View>
-      <Switch value={value} disabled={disabled} onValueChange={onChange} trackColor={{ true: c.primary }} />
+      <Toggle value={value} disabled={disabled} onValueChange={onChange} />
     </View>
   );
   const choice = <T extends string>(label: string, options: { v: T; label: string }[], value: T, onChange: (v: T) => void) => (
@@ -79,7 +92,9 @@ export default function ChatSettings() {
             <Divider />
             {toggle('Message preview', "Show the sender's name and the text", prefs.preview, (v) => setChatPrefs({ preview: v }), !anyNotify)}
             <Divider />
-            {toggle('Sound & vibration', null, prefs.sound, (v) => setChatPrefs({ sound: v }), !anyNotify)}
+            {toggle('Sound', 'Play a sound for new messages', prefs.msgSound, (v) => { setChatPrefs({ msgSound: v }); if (v) playMessageAlert(true, false); }, !anyNotify)}
+            <Divider />
+            {toggle('Vibration', 'Vibrate for new messages', prefs.msgVibrate, (v) => { setChatPrefs({ msgVibrate: v }); if (v) playMessageAlert(false, true); }, !anyNotify)}
             <Divider />
             {toggle('In-app notifications', 'A banner when a message arrives in another chat while you use the app', prefs.inApp, (v) => setChatPrefs({ inApp: v }))}
             {Platform.OS !== 'web' && (
@@ -92,7 +107,19 @@ export default function ChatSettings() {
               </>
             )}
           </>
-        ), 'Notifications reach you while the app is closed or the screen is off. Muted chats stay silent. Keep "Ready for calls and messages" running for them to arrive.')}
+        ), 'Notifications reach you while the app is closed or the screen is off. Muted chats stay silent.')}
+
+        {section('Calls', (
+          <>
+            {toggle('Ringtone', 'Ring for incoming voice and video calls', prefs.callSound, (v) => setChatPrefs({ callSound: v }))}
+            <Divider />
+            {toggle('Vibration', 'Vibrate while a call is ringing', prefs.callVibrate, (v) => setChatPrefs({ callVibrate: v }))}
+            <Divider />
+            <Pressable onPress={preview} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 }}>
+              <Text style={{ flex: 1, color: c.primary, fontWeight: '600', fontSize: 15 }}>{previewing ? 'Stop' : 'Preview ringing'}</Text>
+            </Pressable>
+          </>
+        ), 'With both off, calls still show on screen silently.')}
 
         {section('Privacy', (
           <>
@@ -119,7 +146,7 @@ export default function ChatSettings() {
         ))}
 
         <Pressable
-          onPress={() => setChatPrefs({ notifyPrivate: true, notifyGroups: true, preview: true, sound: true, inApp: true, textSize: 'default' })}
+          onPress={() => setChatPrefs(DEFAULT_CHAT_PREFS)}
           style={{ alignSelf: 'center', padding: 10 }}
         >
           <Text style={{ color: c.destructive, fontWeight: '600' }}>Reset notification & appearance settings</Text>

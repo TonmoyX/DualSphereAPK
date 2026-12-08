@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Alert, AppState, Platform, Vibration } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { CallScreen, GroupCallScreen, IncomingBanner } from '@/components/call-screen';
 import { get } from '@/lib/api';
+import { getChatPrefs } from '@/lib/chat-prefs';
+import { startRingtone } from '@/lib/sounds';
 import { rtc } from '@/lib/rtc';
 import { getSocket } from '@/lib/socket';
 import * as Notifications from 'expo-notifications';
@@ -34,35 +36,15 @@ export const useCalls = () => useContext(CallCtx);
 
 export const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
-// ── Ringing: vibration on phones, a generated tone in the browser preview ──
+// ── Ringing: incoming → the ringtone and / or vibration (Chat settings → Calls);
+//    outgoing → the "ringing…" tone on the earpiece, loud when the speaker is turned on (rtc.ringback*)
 function startRing(pattern: 'ring' | 'ringback'): () => void {
-  if (Platform.OS !== 'web') {
-    if (pattern === 'ringback') return () => {};
-    Vibration.vibrate([0, 700, 900], true);
-    const max = setTimeout(() => Vibration.cancel(), 60_000);
-    return () => { clearTimeout(max); Vibration.cancel(); };
+  if (pattern === 'ring') {
+    const { callSound, callVibrate } = getChatPrefs();
+    return startRingtone(callSound, callVibrate);
   }
-  const AC = (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
-  if (!AC) return () => {};
-  const ctx = new AC();
-  let stopped = false;
-  const beep = (freqs: number[], ms: number) => {
-    const g = ctx.createGain();
-    g.gain.value = 0.06;
-    g.connect(ctx.destination);
-    const oscs = freqs.map((f) => { const o = ctx.createOscillator(); o.frequency.value = f; o.connect(g); o.start(); return o; });
-    setTimeout(() => oscs.forEach((o) => o.stop()), ms);
-  };
-  const cycle = () => {
-    if (stopped) return;
-    if (pattern === 'ring') { beep([523, 659], 350); setTimeout(() => !stopped && beep([523, 659], 350), 500); }
-    else beep([440, 480], 1500);
-  };
-  cycle();
-  const t = setInterval(cycle, pattern === 'ring' ? 2200 : 4000);
-  const max = setTimeout(() => stop(), 60_000);
-  const stop = () => { if (stopped) return; stopped = true; clearInterval(t); clearTimeout(max); void ctx.close().catch(() => {}); };
-  return stop;
+  rtc.ringbackStart();
+  return () => rtc.ringbackStop();
 }
 
 let iceCache: RTCIceServer[] | null = null;

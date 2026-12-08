@@ -5,9 +5,9 @@ import { useRouter } from 'expo-router';
 import { Ban, BellOff, Camera, Check, Copy, Flag, Forward, LogOut, Pencil, Pin, PinOff, Reply, Search, Trash2, UserPlus, Users, X } from 'lucide-react-native';
 import { format } from 'date-fns';
 import { useEffect, useState, type ReactNode } from 'react';
-import { FlatList, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { AnimatedEmoji, QUICK_REACTIONS } from '@/components/animated-emoji';
-import { Avatar, Button, Sheet, SheetItem, Spinner, Verified } from '@/components/ui';
+import { Avatar, Button, Sheet, SheetItem, Spinner, Toggle, Verified } from '@/components/ui';
 import { del, errorMessage, get, patch, post } from '@/lib/api';
 import { convTitle, dmKeys } from '@/lib/dm';
 import { useTheme } from '@/lib/theme';
@@ -407,7 +407,7 @@ export function ConversationInfo({ conv, open, onClose }: { conv: Conversation; 
             <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}>
               <BellOff size={20} color={c.foreground} />
               <Text style={{ flex: 1, marginLeft: 12, color: c.foreground, fontSize: 15 }}>Mute messages</Text>
-              <Switch value={conv.muted} onValueChange={(v) => void run(() => patch(`/conversations/${conv.id}`, { muted: v }))} trackColor={{ false: c.border, true: c.primary }} />
+              <Toggle value={conv.muted} onValueChange={(v) => void run(() => patch(`/conversations/${conv.id}`, { muted: v }))} />
             </View>
             {conv.isGroup && (
               <View style={{ flexDirection: 'row', gap: 8, paddingVertical: 8 }}>

@@ -13,8 +13,14 @@ export interface ChatPrefs {
   notifyGroups: boolean;
   /** Show the sender and the text in the notification (off → "New message") */
   preview: boolean;
-  /** Sound + vibration (off → silent notification) */
-  sound: boolean;
+  /** New-message sound (notification + in-app) */
+  msgSound: boolean;
+  /** New-message vibration */
+  msgVibrate: boolean;
+  /** Incoming-call ringtone */
+  callSound: boolean;
+  /** Incoming-call vibration */
+  callVibrate: boolean;
   /** Banner inside the app when a message arrives in another chat */
   inApp: boolean;
   /** Message text size in chats */
@@ -22,7 +28,12 @@ export interface ChatPrefs {
 }
 
 const KEY = 'ds_chat_prefs';
-const DEFAULTS: ChatPrefs = { notifyPrivate: true, notifyGroups: true, preview: true, sound: true, inApp: true, textSize: 'default' };
+export const DEFAULT_CHAT_PREFS: ChatPrefs = {
+  notifyPrivate: true, notifyGroups: true, preview: true, inApp: true,
+  msgSound: true, msgVibrate: false, callSound: true, callVibrate: false, // sound on, vibration off by default
+  textSize: 'default',
+};
+const DEFAULTS = DEFAULT_CHAT_PREFS;
 
 const read = (): ChatPrefs => {
   try {

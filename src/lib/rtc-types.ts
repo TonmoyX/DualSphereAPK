@@ -15,6 +15,9 @@ export interface RtcApi {
   audioStart: (kind: 'audio' | 'video') => void;
   setSpeaker: (on: boolean) => void;
   audioStop: () => void;
+  /** Outgoing "ringing…" tone — on the earpiece by default, loud when the speaker is on (follows setSpeaker). */
+  ringbackStart: () => void;
+  ringbackStop: () => void;
   canSwitchCamera: boolean;
   switchCamera: (track: MediaStreamTrack) => void;
   /** Can the app route audio between loudspeaker and earpiece. */

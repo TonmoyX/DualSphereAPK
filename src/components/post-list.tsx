@@ -8,6 +8,7 @@ import { useTheme } from '@/lib/theme';
 import type { FeedPage, Post } from '@/lib/types';
 import { FeedItem, FeedPlayback, FeedPlaybackProvider } from '@/lib/feed-autoplay';
 import { useAuth } from '@/providers/auth';
+import { useNavSpace } from './glass';
 import { PostCard } from './post-card';
 import { Button, Empty, Spinner } from './ui';
 
@@ -16,6 +17,7 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
   queryKey: unknown[]; path: string; header?: ReactElement; empty?: ReactElement; trackSeen?: boolean; live?: boolean;
   onScroll?: (y: number, contentH?: number, viewH?: number) => void; listRef?: RefObject<FlatList<Post> | null>;
 }) {
+  const navSpace = useNavSpace();
   const { c } = useTheme();
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -92,7 +94,7 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
       initialNumToRender={4}
       windowSize={7}
       removeClippedSubviews
-      contentContainerStyle={{ paddingBottom: 24 }}
+      contentContainerStyle={{ paddingBottom: Math.max(24, navSpace) }}
       ListFooterComponent={q.isFetchingNextPage ? <Spinner style={{ marginVertical: 20 }} /> : undefined}
       ListEmptyComponent={
         q.isLoading ? <Spinner style={{ marginTop: 40 }} size="large" />

@@ -1,8 +1,8 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { Layers, UserRound, Users, VenetianMask } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useTheme } from '@/lib/theme';
 import type { FeedMode } from '@/lib/types';
+import { Glass, type BlurTarget } from './glass';
 
 const OPTIONS: { v: FeedMode; label: string; Icon: typeof Layers; icon: string; grad: [string, string, string] }[] = [
   { v: 'all', label: 'Everything', Icon: Layers, icon: '#d946ef', grad: ['#7c3aed', '#d946ef', '#ec4899'] },
@@ -11,25 +11,27 @@ const OPTIONS: { v: FeedMode; label: string; Icon: typeof Layers; icon: string; 
   { v: 'communities', label: 'Communities', Icon: Users, icon: '#10b981', grad: ['#34d399', '#14b8a6', '#0891b2'] },
 ];
 
-/** The segmented gradient pill under the top bar (icons only, like the web's mobile view). */
-export function FeedModeSwitch({ mode, onChange }: { mode: FeedMode; onChange: (m: FeedMode) => void }) {
-  const { isDark } = useTheme();
+/** The floating liquid-glass switch under the top bar (icons only); the chosen feed gets a gradient circle. */
+export function FeedModeSwitch({ mode, onChange, blurTarget }: { mode: FeedMode; onChange: (m: FeedMode) => void; blurTarget?: BlurTarget }) {
   return (
-    <View style={[styles.wrap, { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.8)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' }]}>
+    <Glass target={blurTarget} radius={26} contentStyle={styles.wrap}>
       {OPTIONS.map((o) => {
         const active = mode === o.v;
         return (
           <Pressable key={o.v} onPress={() => onChange(o.v)} style={styles.btn} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={o.label}>
-            {active && <LinearGradient colors={o.grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[StyleSheet.absoluteFill, { borderRadius: 999 }]} />}
-            <View style={{ zIndex: 1 }}><o.Icon size={20} color={active ? '#fff' : o.icon} strokeWidth={active ? 2.5 : 2.2} /></View>
+            <View style={styles.circle}>
+              {active && <LinearGradient colors={o.grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
+              <View style={{ zIndex: 1 }}><o.Icon size={20} color={active ? '#fff' : o.icon} strokeWidth={active ? 2.5 : 2.2} /></View>
+            </View>
           </Pressable>
         );
       })}
-    </View>
+    </Glass>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexDirection: 'row', gap: 2, padding: 4, borderRadius: 999, borderWidth: 1 },
-  btn: { flex: 1, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 999, overflow: 'hidden' },
+  wrap: { flexDirection: 'row', padding: 4 },
+  btn: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center' },
+  circle: { width: 42, height: 42, borderRadius: 21, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
 });

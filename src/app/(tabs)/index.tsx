@@ -4,6 +4,7 @@ import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { FeedModeSwitch } from '@/components/feed-mode-switch';
+import { GlassScreen } from '@/components/glass';
 import { PostComposer } from '@/components/post-composer';
 import { PostList } from '@/components/post-list';
 import { StoriesBar } from '@/components/stories';
@@ -40,7 +41,7 @@ export default function Home() {
   }), [mode, qc, show]);
 
   const header = (
-    <View style={{ gap: 10, paddingTop: 4, paddingBottom: 10 }}>
+    <View style={{ gap: 10, paddingTop: SWITCH_SPACE, paddingBottom: 10 }}>
       <VerifyBanner />
       {mode === 'communities' ? (
         <Card style={{ marginHorizontal: 10, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -61,10 +62,14 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <TopBar collapsible />
-      {/* Sticky feed switch: stays pinned while the top bar & tab bar slide away (same as the web feed) */}
-      <View style={{ paddingHorizontal: 10, paddingVertical: 8, backgroundColor: c.background, zIndex: 2 }}>
-        <FeedModeSwitch mode={mode} onChange={pick} />
-      </View>
+      {/* Feed switch floats over the posts (glass, they scroll under it) and stays pinned while the bars slide away */}
+      <GlassScreen
+        overlay={(target) => (
+          <View pointerEvents="box-none" style={{ position: 'absolute', top: 3, left: 10, right: 10 }}>
+            <FeedModeSwitch mode={mode} onChange={pick} blurTarget={target} />
+          </View>
+        )}
+      >
       <PostList
         key={mode}
         queryKey={['feed', mode]}
@@ -80,9 +85,12 @@ export default function Home() {
           </Empty>
         ) : undefined}
       />
+      </GlassScreen>
     </View>
   );
 }
+
+const SWITCH_SPACE = 3 + 52 + 8; // room for the floating feed switch above the first item
 
 function VerifyBanner() {
   const { c } = useTheme();

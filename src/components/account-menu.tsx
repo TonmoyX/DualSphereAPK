@@ -11,6 +11,7 @@ import { setThemePref, useTheme, useThemePref, type ThemePref } from '@/lib/them
 import { useAuth } from '@/providers/auth';
 import { useSettings } from '@/providers/settings';
 import { useToast } from '@/providers/toast';
+import { GlassScreen, useNavSpace } from './glass';
 import { TopBar } from './top-bar';
 import { Avatar, Button, Sheet } from './ui';
 
@@ -63,6 +64,7 @@ export function AccountMenuPage() {
     return () => sub.remove();
   }, [panel]);
 
+  const navSpace = useNavSpace();
   if (!user) return null;
   const go = (href: Href) => () => router.push(href);
   const web = (path: string) => () => { void Linking.openURL(`${SITE_URL}${path}`); };
@@ -73,7 +75,8 @@ export function AccountMenuPage() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <TopBar />
-      <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 40 }}>
+      <GlassScreen>
+      <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: Math.max(40, navSpace) }}>
         {panel === 'main' && <Text style={{ color: c.foreground, fontSize: 24, fontWeight: '800', paddingHorizontal: 4, marginBottom: 12 }}>Menu</Text>}
         <View style={{ backgroundColor: c.card, borderRadius: 16, borderWidth: 1, borderColor: c.border, padding: 8 }}>
           <View>
@@ -166,6 +169,7 @@ export function AccountMenuPage() {
           </View>
         </View>
       </ScrollView>
+      </GlassScreen>
       <ReportProblemSheet open={reporting} onClose={() => setReporting(false)} />
     </View>
   );

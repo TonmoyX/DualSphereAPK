@@ -6,6 +6,7 @@ import { get } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
 import { useAuth } from '@/providers/auth';
 import { useChrome } from '@/providers/chrome';
+import { Glass, NAV_H, navBottom, type BlurTarget } from './glass';
 import { Avatar, CountBadge } from './ui';
 
 export const TAB_NAMES = ['index', 'reels', 'friends', 'communities', 'notifications', 'menu'] as const;
@@ -17,8 +18,11 @@ const LABELS: Record<TabName, string> = { index: 'Home', reels: 'Reels', friends
  * Facebook-style bottom bar, same order as the web's phone view: Home · Reels · Friends · Communities · Notifications · You.
  * Used by the tab navigator and by stack pages that show it too (profile), like every page on the website.
  * "You" opens the account menu page. With `collapsible` it slides away while scrolling down.
+ * A floating, rounded liquid-glass bar over the page (the page scrolls under it; lists leave room via useNavSpace).
  */
-export function BottomNav({ active, onTab, collapsible = true }: { active?: TabName; onTab: (name: TabName) => void; collapsible?: boolean }) {
+export function BottomNav({ active, onTab, collapsible = true, blurTarget }: {
+  active?: TabName; onTab: (name: TabName) => void; collapsible?: boolean; blurTarget?: BlurTarget | null;
+}) {
   const { c } = useTheme();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
@@ -26,11 +30,19 @@ export function BottomNav({ active, onTab, collapsible = true }: { active?: TabN
   const { data: unread } = useQuery({ queryKey: ['notifications', 'unread'], queryFn: () => get<{ count: number }>('/notifications/unread-count'), enabled: !!user, refetchInterval: 60_000 });
   const { data: fc } = useQuery({ queryKey: ['friends', 'counts'], queryFn: () => get<{ incoming: number }>('/friends/counts'), enabled: !!user, refetchInterval: 120_000 });
   const badges: Partial<Record<TabName, number>> = { notifications: unread?.count, friends: fc?.incoming };
-  const full = 56 + insets.bottom;
+  const bottom = navBottom(insets.bottom);
+  const overVideo = active === 'reels'; // dark glass over the black reels page
+  const idle = overVideo ? 'rgba(255,255,255,0.75)' : c.mutedFg;
 
   return (
-    <Animated.View style={{ height: collapsible ? anim.interpolate({ inputRange: [0, 1], outputRange: [full, 0] }) : full, overflow: 'hidden' }}>
-      <View style={[styles.bar, { backgroundColor: c.glass, borderColor: c.border, paddingBottom: insets.bottom }]}>
+    <Animated.View
+      pointerEvents="box-none"
+      style={{
+        position: 'absolute', left: 12, right: 12, bottom,
+        transform: [{ translateY: collapsible ? anim.interpolate({ inputRange: [0, 1], outputRange: [0, NAV_H + bottom + 24] }) : 0 }],
+      }}
+    >
+      <Glass target={blurTarget} radius={NAV_H / 2} contentStyle={styles.bar} dark={overVideo || undefined}>
         {TAB_NAMES.map((name) => {
           const isMenu = name === 'menu';
           const on = active === name;
@@ -44,9 +56,9 @@ export function BottomNav({ active, onTab, collapsible = true }: { active?: TabN
               accessibilityState={{ selected: on }}
               accessibilityLabel={LABELS[name]}
             >
-              <View style={[styles.pill, on && { backgroundColor: c.primary + '1a' }]}>
+              <View style={[styles.pill, on && { backgroundColor: overVideo ? 'rgba(255,255,255,0.18)' : c.primary + '24' }]}>
                 {Icon ? (
-                  <Icon size={25} color={on ? c.primary : c.mutedFg} strokeWidth={on ? 2.4 : 2} />
+                  <Icon size={25} color={on ? (overVideo ? '#fff' : c.primary) : idle} strokeWidth={on ? 2.4 : 2} />
                 ) : (
                   <View style={{ borderRadius: 16, borderWidth: 2, borderColor: on ? c.primary : 'transparent' }}>
                     <Avatar uri={user?.avatarUrl} name={user?.displayName ?? '?'} size={28} />
@@ -57,13 +69,13 @@ export function BottomNav({ active, onTab, collapsible = true }: { active?: TabN
             </Pressable>
           );
         })}
-      </View>
+      </Glass>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
-  tab: { flex: 1, height: 56, alignItems: 'center', justifyContent: 'center' },
+  bar: { flexDirection: 'row', paddingHorizontal: 4 },
+  tab: { flex: 1, height: NAV_H, alignItems: 'center', justifyContent: 'center' },
   pill: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
 });

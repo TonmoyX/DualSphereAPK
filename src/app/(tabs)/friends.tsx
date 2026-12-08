@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { FriendButton } from '@/components/friend-button';
 import { Segments } from '@/components/segments';
+import { GlassScreen, useNavSpace } from '@/components/glass';
 import { TopBar } from '@/components/top-bar';
 import { Empty, Spinner } from '@/components/ui';
 import { UserRow } from '@/components/user-row';
@@ -15,6 +16,7 @@ type Tab = 'requests' | 'suggestions' | 'all' | 'sent';
 
 export default function Friends() {
   const { c } = useTheme();
+  const navSpace = useNavSpace();
   const [tab, setTab] = useState<Tab>('requests');
   const counts = useQuery({ queryKey: ['friends', 'counts'], queryFn: () => get<{ friends: number; incoming: number; outgoing: number }>('/friends/counts') });
   const q = useQuery({
@@ -31,7 +33,9 @@ export default function Friends() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <TopBar />
+      <GlassScreen>
       <FlatList
+        contentContainerStyle={{ paddingBottom: navSpace }}
         data={q.data ?? []}
         keyExtractor={(u) => u.id}
         refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void counts.refetch(); }} tintColor={c.primary} />}
@@ -61,6 +65,7 @@ export default function Friends() {
           />
         )}
       />
+      </GlassScreen>
     </View>
   );
 }

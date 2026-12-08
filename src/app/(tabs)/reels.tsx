@@ -4,6 +4,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { Clapperboard, Heart, MessageCircle, Send } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View, type LayoutChangeEvent, type ListViewToken } from 'react-native';
+import { GlassScreen, useNavSpace } from '@/components/glass';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnonAvatar, Avatar, Center, Empty, Spinner } from '@/components/ui';
 import { FeedVideo } from '@/components/video';
@@ -56,6 +57,7 @@ export default function Reels() {
   }, [focused]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
+    <GlassScreen background="#000">
     <View style={{ flex: 1, backgroundColor: '#000' }} onLayout={(e: LayoutChangeEvent) => setH(e.nativeEvent.layout.height)}>
       {q.isLoading || !h ? (
         <Center><Spinner size="large" /></Center>
@@ -81,10 +83,12 @@ export default function Reels() {
       )}
       <Text style={{ position: 'absolute', top: insets.top + 10, left: 16, color: '#fff', fontSize: 22, fontWeight: '800' }}>Reels</Text>
     </View>
+    </GlassScreen>
   );
 }
 
 function Reel({ post, height, active }: { post: Post; height: number; active: boolean }) {
+  const navSpace = useNavSpace(); // the reel runs under the floating tab bar → keep its buttons and caption above it
   const router = useRouter();
   const qc = useQueryClient();
   const toast = useToast();
@@ -107,13 +111,13 @@ function Reel({ post, height, active }: { post: Post; height: number; active: bo
     <View style={{ height, backgroundColor: '#000' }}>
       <FeedVideo uri={video.url} autoPlay active={active} loop controls={false} fit="auto" style={{ flex: 1 }} />
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.7)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 220 }} pointerEvents="none" />
-      <View style={{ position: 'absolute', right: 12, bottom: 40, gap: 22, alignItems: 'center' }}>
+      <View style={{ position: 'absolute', right: 12, bottom: 40 + navSpace, gap: 22, alignItems: 'center' }}>
         {side(<Heart size={32} color={post.likedByMe ? '#f472b6' : '#fff'} fill={post.likedByMe ? '#f472b6' : 'transparent'} />, post.likesHidden ? null : compact(post.likesCount), () => like.mutate())}
         {side(<MessageCircle size={31} color="#fff" />, compact(post.commentsCount), () => router.push(`/post/${post.id}?comments=1`))}
         {/* Same share button + menu as posts: Share now · Share to feed · Send in Messages · Copy link */}
         {side(<Send size={29} color="#fff" style={{ marginRight: 2 }} />, (post.sharesCount ?? 0) > 0 ? compact(post.sharesCount!) : null, () => setShareOpen(true))}
       </View>
-      <View style={{ position: 'absolute', left: 14, right: 80, bottom: 28, gap: 8 }}>
+      <View style={{ position: 'absolute', left: 14, right: 80, bottom: 28 + navSpace, gap: 8 }}>
         <Pressable onPress={() => !anon && router.push(`/profile/${post.author!.username}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           {anon ? <AnonAvatar size={34} /> : <Avatar uri={post.author!.avatarUrl} name={post.author!.displayName} size={34} />}
           <Text style={{ color: '#fff', fontWeight: '700', fontSize: 15 }}>{anon ? 'Anonymous' : post.author!.displayName}</Text>

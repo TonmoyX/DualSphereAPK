@@ -11,6 +11,8 @@ import {
 } from 'lucide-react-native';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FloatingNavArea, GlassScreen, NAV_H, navBottom } from '@/components/glass';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomNav, type TabName } from '@/components/bottom-nav';
 import { ConfirmSheet } from '@/components/chat/dialogs';
 import { FriendButton } from '@/components/friend-button';
@@ -37,6 +39,8 @@ type PhotoKind = 'avatar' | 'cover';
 export default function ProfilePage() {
   const { username } = useLocalSearchParams<{ username: string }>();
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
+  const navSpace = navBottom(insets.bottom) + NAV_H + 10; // room under the floating tab bar
   const { user: me, setUser } = useAuth();
   const { features } = useSettings();
   const router = useRouter();
@@ -139,11 +143,13 @@ export default function ProfilePage() {
   const photoAction = (kind: PhotoKind) => ((kind === 'avatar' ? u?.avatarUrl : u?.coverUrl) ? setPhotoMenu(kind) : uploadPhoto.mutate(kind));
 
   const shell = (body: ReactNode) => (
-    <View style={{ flex: 1, backgroundColor: c.background }}>
-      <TopBar collapsible />
-      <View style={{ flex: 1 }}>{body}</View>
-      <BottomNav onTab={goTab} />
-    </View>
+    <FloatingNavArea>
+      <View style={{ flex: 1, backgroundColor: c.background }}>
+        <TopBar collapsible />
+        {/* The page scrolls under the floating glass tab bar (blurred behind it) */}
+        <GlassScreen register={false} overlay={(target) => <BottomNav onTab={goTab} blurTarget={target} />}>{body}</GlassScreen>
+      </View>
+    </FloatingNavArea>
   );
   if (q.isLoading) return shell(<Spinner size="large" style={{ marginTop: 60 }} />);
   if (!u) return shell(<Empty title="User not found">{q.error ? errorMessage(q.error) : "This account doesn't exist or has been suspended."}</Empty>);
@@ -305,7 +311,7 @@ export default function ProfilePage() {
   const scrollY = (e: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) =>
     onScrollY(e.nativeEvent.contentOffset.y, e.nativeEvent.contentSize.height, e.nativeEvent.layoutMeasurement.height);
   const scrollPage = (content: ReactNode) => (
-    <ScrollView onScroll={scrollY} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: 24 }}>
+    <ScrollView onScroll={scrollY} scrollEventThrottle={16} contentContainerStyle={{ paddingBottom: navSpace }}>
       {card}
       <View style={{ paddingHorizontal: 10 }}>{content}</View>
     </ScrollView>

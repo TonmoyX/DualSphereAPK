@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { AtSign, Bell, CheckCheck, Heart, MessageCircle, Repeat2, Shield, UserPlus, Users, VenetianMask } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { GlassScreen, useNavSpace } from '@/components/glass';
 import { TopBar } from '@/components/top-bar';
 import { AnonAvatar, Avatar, Empty, Spinner } from '@/components/ui';
 import { get, post } from '@/lib/api';
@@ -42,6 +43,7 @@ function text(n: Notification) {
 
 export default function Notifications() {
   const { c } = useTheme();
+  const navSpace = useNavSpace();
   const router = useRouter();
   const qc = useQueryClient();
   const q = useInfiniteQuery({
@@ -75,7 +77,9 @@ export default function Notifications() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <TopBar />
+      <GlassScreen>
       <FlatList
+        contentContainerStyle={{ paddingBottom: navSpace }}
         data={items}
         keyExtractor={(n) => n.id}
         onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
@@ -116,6 +120,7 @@ export default function Notifications() {
           );
         }}
       />
+      </GlassScreen>
     </View>
   );
 }

@@ -5,6 +5,7 @@ import { Lock, Search, UsersRound } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { Segments } from '@/components/segments';
+import { GlassScreen, useNavSpace } from '@/components/glass';
 import { TopBar } from '@/components/top-bar';
 import { Empty, Spinner } from '@/components/ui';
 import { get } from '@/lib/api';
@@ -14,6 +15,7 @@ import { compact } from '@/lib/utils';
 
 export default function Communities() {
   const { c } = useTheme();
+  const navSpace = useNavSpace();
   const [tab, setTab] = useState<'discover' | 'mine'>('discover');
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
@@ -32,6 +34,7 @@ export default function Communities() {
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
       <TopBar />
+      <GlassScreen>
       <FlatList
         data={data}
         keyExtractor={(x) => x.id}
@@ -51,8 +54,9 @@ export default function Communities() {
         }
         ListEmptyComponent={loading ? <Spinner style={{ marginTop: 30 }} /> : <Empty icon={<UsersRound size={32} color={c.mutedFg} />} title={tab === 'mine' ? "You haven't joined any communities" : 'No communities found'} />}
         renderItem={({ item }) => <CommunityRow item={item} />}
-        contentContainerStyle={{ paddingBottom: 20 }}
+        contentContainerStyle={{ paddingBottom: Math.max(20, navSpace) }}
       />
+      </GlassScreen>
     </View>
   );
 }

@@ -6,6 +6,7 @@ import { errorMessage, get, post as apiPost } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
 import { useTheme } from '@/lib/theme';
 import type { FeedPage, Post } from '@/lib/types';
+import { FeedItem, FeedPlayback, FeedPlaybackProvider } from '@/lib/feed-autoplay';
 import { useAuth } from '@/providers/auth';
 import { PostCard } from './post-card';
 import { Button, Empty, Spinner } from './ui';
@@ -61,9 +62,21 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
     return () => { s.off('post:update', onUpdate); s.off('post:removed', onRemoved); };
   }, [live, user, qc, queryKey]);
 
-  const renderItem = useCallback(({ item }: { item: Post }) => <View style={{ paddingHorizontal: 10, paddingBottom: 10 }}><PostCard post={item} /></View>, []);
+  // Autoplay: the top-most post with a video that is at least 60% on screen plays (see feed-autoplay)
+  const [playback] = useState(() => new FeedPlayback());
+  const [viewPairs] = useState(() => [
+    { viewabilityConfig: { itemVisiblePercentThreshold: 50, minimumViewTime: 800 }, onViewableItemsChanged: onViewable },
+    {
+      viewabilityConfig: { itemVisiblePercentThreshold: 60, minimumViewTime: 150 },
+      onViewableItemsChanged: ({ viewableItems }: { viewableItems: ListViewToken[] }) =>
+        playback.setVisible(viewableItems.filter((v) => v.isViewable && v.item).map((v) => (v.item as Post).id)),
+    },
+  ]);
+
+  const renderItem = useCallback(({ item }: { item: Post }) => <FeedItem id={item.id}><View style={{ paddingHorizontal: 10, paddingBottom: 10 }}><PostCard post={item} /></View></FeedItem>, []);
 
   return (
+    <FeedPlaybackProvider store={playback}>
     <FlatList
       ref={listRef}
       data={posts}
@@ -73,8 +86,7 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
       onEndReachedThreshold={0.6}
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
       refreshControl={<RefreshControl refreshing={q.isRefetching && !q.isFetchingNextPage} onRefresh={() => void q.refetch()} tintColor={c.primary} colors={[c.primary]} />}
-      onViewableItemsChanged={onViewable}
-      viewabilityConfig={{ itemVisiblePercentThreshold: 50, minimumViewTime: 800 }}
+      viewabilityConfigCallbackPairs={viewPairs}
       onScroll={onScroll ? (e) => onScroll(e.nativeEvent.contentOffset.y, e.nativeEvent.contentSize.height, e.nativeEvent.layoutMeasurement.height) : undefined}
       scrollEventThrottle={16}
       initialNumToRender={4}
@@ -94,5 +106,6 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
         : empty ?? <Empty icon={<FileText size={32} color={c.mutedFg} />} title="No posts yet">When people post, you&apos;ll see it here.</Empty>
       }
     />
+    </FeedPlaybackProvider>
   );
 }

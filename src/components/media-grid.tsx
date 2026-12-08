@@ -36,7 +36,7 @@ export function MediaGrid({ media }: { media: Media[] }) {
   const tile = (m: Media, i: number, w: number, h: number) => (
     <View key={m.url + i} style={{ width: w, height: h, backgroundColor: '#111' }}>
       {m.type === 'video' ? (
-        <FeedVideo uri={m.url} style={{ width: w, height: h }} />
+        <FeedVideo uri={m.url} style={{ width: w, height: h }} feedAutoplay={media.find((x) => x.type === 'video') === m} />
       ) : (
         <Pressable onPress={() => setViewer(Math.max(0, images.indexOf(m)))} style={{ flex: 1 }}>
           <Image source={{ uri: m.url }} style={{ flex: 1 }} contentFit={n === 1 ? 'contain' : 'cover'} transition={150} />
@@ -53,7 +53,7 @@ export function MediaGrid({ media }: { media: Media[] }) {
   let body;
   // One item: the box follows the photo/video's own shape (no black bars above/below)
   if (n === 1) body = media[0].type === 'video'
-    ? <FeedVideo uri={media[0].url} autoWidth={W} />
+    ? <FeedVideo uri={media[0].url} autoWidth={W} feedAutoplay />
     : <SingleImage uri={media[0].url} width={W} onPress={() => setViewer(0)} />;
   else if (n === 2) body = <View style={{ flexDirection: 'row', gap: 2 }}>{shown.map((m, i) => tile(m, i, (W - 2) / 2, (W - 2) / 2))}</View>;
   else if (n === 3)

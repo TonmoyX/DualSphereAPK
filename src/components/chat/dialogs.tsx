@@ -80,7 +80,7 @@ export function MessageMenu({ m, myId, pinned, canEdit, onClose, onReact, onRepl
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginHorizontal: 14, marginTop: 8, marginBottom: 4, paddingHorizontal: 6, paddingVertical: 6, borderRadius: 30, backgroundColor: c.muted }}>
         {QUICK_REACTIONS.map((e) => (
           <Pressable key={e} onPress={run(() => onReact(myReaction === e ? null : e))} style={{ padding: 3, borderRadius: 20, backgroundColor: myReaction === e ? c.primary + '33' : 'transparent' }} accessibilityLabel={`React ${e}`}>
-            <AnimatedEmoji emoji={e} size={32} />
+            <AnimatedEmoji emoji={e} size={32} still />
           </Pressable>
         ))}
       </View>

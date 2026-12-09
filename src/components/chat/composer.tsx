@@ -153,7 +153,7 @@ export function Composer({ conversationId, replyTo, editing, onCancel, onSend, o
         <ScrollView style={{ maxHeight: 230, marginBottom: 8, borderRadius: 14, backgroundColor: c.muted }} contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', padding: 6 }} keyboardShouldPersistTaps="handled">
           {EMOJI_PICKER.map((e, i) => (
             <Pressable key={e + i} onPress={() => setText((t) => t + e)} style={{ width: '12.5%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center' }} accessibilityLabel={e}>
-              <AnimatedEmoji emoji={e} size={30} />
+              <AnimatedEmoji emoji={e} size={30} still />
             </Pressable>
           ))}
         </ScrollView>

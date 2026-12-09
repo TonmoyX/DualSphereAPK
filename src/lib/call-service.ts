@@ -112,8 +112,8 @@ async function task() {
   s.on('dm:conversation', onConversation);
   try {
     while (BackgroundService.isRunning()) {
-      if (!s.connected) s.connect();
-      await sleep(30_000);
+      if (!s.connected) s.connect(); // also covers a server-side disconnect, which socket.io doesn't retry by itself
+      await sleep(10_000);
     }
   } finally {
     s.off('call:incoming', onIncoming);

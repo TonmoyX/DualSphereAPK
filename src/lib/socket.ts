@@ -8,6 +8,9 @@ export function getSocket(): Socket {
   if (!socket) {
     socket = io(API_URL, {
       transports: ['websocket'],
+      // come back fast after a drop (phone waking up, network switch): a call may be ringing for us right now
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 3000,
       // refreshed before every (re)connect — see freshAccessToken
       auth: (cb) => void freshAccessToken().then((token) => cb({ token: token ?? '' }), () => cb({ token: '' })),
     });

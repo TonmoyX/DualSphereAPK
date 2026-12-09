@@ -177,20 +177,29 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const startCall = useCallback(async (conversationId: string, peer: CallUser, kind: Kind) => {
     if (callRef.current || groupRef.current) return toast("You're already in a call");
     if (!ensureAvailable()) return;
+    const attempt = { callId: null, conversationId, peer, kind, direction: 'out' } as DirectCall;
+    // Hung up while we were still getting the mic / waiting for the server → this attempt is over
+    const cancelled = () => callRef.current !== attempt || phaseRef.current !== 'outgoing';
     try {
-      updateCall({ callId: null, conversationId, peer, kind, direction: 'out' });
+      updateCall(attempt);
       setPhaseBoth('outgoing');
       startedAt.current = 0;
       rtc.audioStart(kind);
       setSpeakerState(kind === 'video');
-      await getMedia(kind);
+      const media = await getMedia(kind);
+      if (cancelled()) {
+        media.getTracks().forEach((t) => t.stop());
+        if (local.current === media) { local.current = null; setLocalStream(null); setCameraOn(false); }
+        return;
+      }
       const r = await new Promise<{ callId?: string; error?: string }>((res) => getSocket().emit('call:invite', { conversationId, kind }, res));
+      if (cancelled()) { if (r.callId) getSocket().emit('call:end', { callId: r.callId }); return; }
       if (r.error || !r.callId) return finish(r.error ?? 'Call failed');
-      const cur = callRef.current as DirectCall | null;
-      if (cur) updateCall({ ...cur, callId: r.callId });
+      const placed = { ...attempt, callId: r.callId };
+      updateCall(placed);
       stopTone.current = startRing('ringback');
     } catch (e) {
-      finish(permissionText(e) ?? "Couldn't start the call");
+      if (!cancelled()) finish(permissionText(e) ?? "Couldn't start the call");
     }
   }, [finish]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -216,10 +225,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (c?.callId) getSocket().emit('call:reject', { callId: c.callId });
     finish('Call declined');
   };
+  // The red button always works right away: tell the server, but don't wait for its answer (the connection may be
+  // reconnecting, or the server may have restarted and forgotten the call) — end it here too.
   const hangUp = () => {
     const c = callRef.current;
-    if (c?.callId) getSocket().emit('call:end', { callId: c.callId });
-    else finish('Call cancelled');
+    if (!c || phaseRef.current === 'ended' || phaseRef.current === 'idle') return;
+    if (c.callId) getSocket().emit('call:end', { callId: c.callId });
+    const live = phaseRef.current === 'active';
+    finish(live ? `Call ended · ${fmt(Math.floor((Date.now() - startedAt.current) / 1000))}` : 'Call cancelled');
   };
   const toggleMute = () => {
     const next = !muted;
@@ -465,7 +478,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const onEnded = ({ callId, reason, duration }: { callId: string; reason: string; duration: number }) => {
       void dismissCallNotifications();
       if (pendingPush.current?.callId === callId) pendingPush.current = null;
-      if (callRef.current?.callId !== callId) return;
+      if (callRef.current?.callId !== callId || phaseRef.current === 'ended') return; // already ended here (hung up)
       const out = callRef.current.direction === 'out';
       finish(reason === 'ended' ? `Call ended · ${fmt(duration)}` : reason === 'declined' ? (out ? 'Call declined' : 'Call ended') : reason === 'busy' ? 'User is busy' : out ? 'No answer' : 'Missed call');
     };
@@ -617,6 +630,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!inCall) void CallNotify?.setShowOverLockScreen(false).catch(() => {});
   }, [inCall]);
+
+  // Ringing out but the server never says how it ended (e.g. it restarted) → stop after a minute
+  useEffect(() => {
+    if (phase !== 'outgoing') return;
+    const t = setTimeout(() => {
+      const c = callRef.current;
+      if (phaseRef.current !== 'outgoing') return;
+      if (c?.callId) getSocket().emit('call:end', { callId: c.callId });
+      finish('No answer');
+    }, 60_000);
+    return () => clearTimeout(t);
+  }, [phase, finish]);
 
   // Stuck connecting → give up after 30 s
   useEffect(() => {

@@ -2,13 +2,13 @@ import { useRouter } from 'expo-router';
 import { MailWarning, UsersRound } from 'lucide-react-native';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, FlatList, Pressable, Text, View } from 'react-native';
-import { FeedModeSwitch } from '@/components/feed-mode-switch';
+import { FlatList, Pressable, Text, View } from 'react-native';
+import { FeedModePicker } from '@/components/feed-mode-switch';
 import { GlassScreen } from '@/components/glass';
 import { PostComposer } from '@/components/post-composer';
 import { PostList } from '@/components/post-list';
 import { StoriesBar } from '@/components/stories';
-import { TOP_BAR_H, TopBar, useTopBarSpace } from '@/components/top-bar';
+import { TopBar, useTopBarSpace } from '@/components/top-bar';
 import { Card, Empty } from '@/components/ui';
 import { errorMessage, post } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
@@ -62,18 +62,7 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      {/* Feed switch floats over the posts (glass, they scroll under it) just below the top bar, and moves up with it
-          when the bars slide away (native driver — nothing re-lays out while scrolling) */}
-      <GlassScreen
-        overlay={(target) => (
-          <Animated.View
-            pointerEvents="box-none"
-            style={{ position: 'absolute', top: topSpace + 3, left: 10, right: 10, transform: [{ translateY: chrome.anim.interpolate({ inputRange: [0, 1], outputRange: [0, -(TOP_BAR_H + 1)] }) }] }}
-          >
-            <FeedModeSwitch mode={mode} onChange={pick} blurTarget={target} />
-          </Animated.View>
-        )}
-      >
+      <GlassScreen>
       <PostList
         key={mode}
         queryKey={['feed', mode]}
@@ -91,12 +80,13 @@ export default function Home() {
         ) : undefined}
       />
       </GlassScreen>
-      <TopBar collapsible />
+      {/* the feed filter sits in the top bar, right of Messages */}
+      <TopBar collapsible right={<FeedModePicker mode={mode} onChange={pick} />} />
     </View>
   );
 }
 
-const SWITCH_SPACE = 3 + 52 + 8; // room for the floating feed switch above the first item
+const SWITCH_SPACE = 8; // a little air between the top bar and the first item
 
 function VerifyBanner() {
   const { c } = useTheme();

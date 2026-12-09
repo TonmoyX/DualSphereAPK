@@ -40,7 +40,7 @@ export function useTopBarSpace() {
  * leaves room with useTopBarSpace) and slides up out of the way on scroll down — moved on the native driver, so the
  * page never re-lays out while scrolling.
  */
-export function TopBar({ active, collapsible }: { active?: 'messages' | 'search'; collapsible?: boolean } = {}) {
+export function TopBar({ active, collapsible, right }: { active?: 'messages' | 'search'; collapsible?: boolean; right?: ReactNode } = {}) {
   const { c } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -61,6 +61,7 @@ export function TopBar({ active, collapsible }: { active?: 'messages' | 'search'
         <Send size={23} color={active === 'messages' ? c.primary : c.mutedFg} />
         <CountBadge n={dm} />
       </IconBtn>
+      {right}
     </View>
   );
   if (collapsible) {

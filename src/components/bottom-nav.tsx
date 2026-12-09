@@ -23,7 +23,7 @@ const LABELS: Record<TabName, string> = { index: 'Home', reels: 'Reels', friends
 export function BottomNav({ active, onTab, collapsible = true, blurTarget }: {
   active?: TabName; onTab: (name: TabName) => void; collapsible?: boolean; blurTarget?: BlurTarget | null;
 }) {
-  const { c } = useTheme();
+  const { c, isDark } = useTheme();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { anim } = useChrome();
@@ -32,6 +32,9 @@ export function BottomNav({ active, onTab, collapsible = true, blurTarget }: {
   const badges: Partial<Record<TabName, number>> = { notifications: unread?.count, friends: fc?.incoming };
   const bottom = navBottom(insets.bottom);
   const overVideo = active === 'reels'; // dark glass over the black reels page (icons and the circle keep the same colours)
+  // Icons are pure white on the dark glass (dark theme / over Reels); on the light theme's pale glass white would vanish,
+  // so they're the text colour there. The selected tab keeps its tinted circle.
+  const iconColor = isDark || overVideo ? '#ffffff' : c.foreground;
 
   return (
     <Animated.View
@@ -57,7 +60,7 @@ export function BottomNav({ active, onTab, collapsible = true, blurTarget }: {
             >
               <View style={[styles.pill, on && { backgroundColor: c.primary + '33', borderColor: c.primary + '66' }]}>
                 {Icon ? (
-                  <Icon size={25} color={on ? c.primary : c.mutedFg} strokeWidth={on ? 2.4 : 2} />
+                  <Icon size={25} color={iconColor} strokeWidth={on ? 2.5 : 2} />
                 ) : (
                   <View style={{ borderRadius: 16, borderWidth: 2, borderColor: on ? c.primary : 'transparent' }}>
                     <Avatar uri={user?.avatarUrl} name={user?.displayName ?? '?'} size={28} />

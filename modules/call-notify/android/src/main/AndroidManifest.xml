@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Ring over the lock screen / wake the screen for an incoming call (Android 14+: granted to sideloaded apps) -->
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <application>
+    <receiver android:name="expo.modules.callnotify.CallActionReceiver" android:exported="false" />
+  </application>
+</manifest>

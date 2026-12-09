@@ -2,25 +2,29 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import * as Notifications from 'expo-notifications';
 import { AndroidNotificationPriority } from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
-import { AppState, Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import BackgroundService from 'react-native-background-actions';
 import { clearMessageNotification, forgetConversation, notifyMessage, setNotifyUser } from './message-notify';
 import { getChatPrefs } from './chat-prefs';
 import { CALL_CATEGORY, dismissCallNotifications, notificationChannel, registerForPush } from './push';
 import { getSocket } from './socket';
+import CallNotify from '../../modules/call-notify';
 
 /**
  * "Ready for calls and messages" — Android only, no Firebase needed.
  *
  * While signed in, a foreground service (with a quiet persistent notification) keeps the app process and its
  * socket alive in the background, after the app is swiped away and with the screen off. When the server rings a
- * call over the socket and the app isn't on screen, we post a local ringing notification with Answer / Decline;
- * tapping it opens the app, which picks the call up (see the push-response handling in providers/calls).
+ * call over the socket and the app isn't on screen, we ring like a phone call (native CallNotify module): a heads-up
+ * call notification with Decline / Answer while the screen is on, or — screen off / locked — the full-screen call
+ * screen over the lock screen. Answer / the notification open the app, which picks the call up (providers/calls);
+ * Decline rejects it right here without opening the app. Older builds without the module use expo-notifications.
  * New messages likewise become a notification with the sender's name and text (message-notify).
  *
  * Android only lets a foreground service start while the app is on screen, so it's started at sign-in / app open.
  */
 const BATTERY_ASKED_KEY = 'ds_battery_asked';
+const FULL_SCREEN_ASKED_KEY = 'ds_fullscreen_asked';
 
 interface IncomingCall {
   callId: string;
@@ -35,6 +39,15 @@ async function onIncoming(p: IncomingCall) {
   if (AppState.currentState === 'active' || ringing.has(p.callId)) return; // on screen: the in-app banner rings
   const title = p.from?.displayName || 'DualSphere';
   const { callSound, callVibrate } = getChatPrefs(); // Chat settings → Calls
+  if (CallNotify) {
+    try {
+      CallNotify.showIncomingCall(p.callId, p.conversationId, p.kind, title, callSound, callVibrate);
+      ringing.set(p.callId, { title, kind: p.kind, notificationId: '' });
+    } catch {
+      // notifications blocked
+    }
+    return;
+  }
   try {
     const channelId = await notificationChannel('call', callSound, callVibrate);
     const notificationId = await Notifications.scheduleNotificationAsync({
@@ -60,7 +73,8 @@ async function onEnded(p: { callId: string; reason?: string }) {
   const r = ringing.get(p.callId);
   if (!r) return;
   ringing.delete(p.callId);
-  await Notifications.dismissNotificationAsync(r.notificationId).catch(() => {});
+  CallNotify?.cancelIncomingCall(p.callId);
+  if (r.notificationId) await Notifications.dismissNotificationAsync(r.notificationId).catch(() => {});
   if (p.reason === 'missed' && AppState.currentState !== 'active') {
     await Notifications.scheduleNotificationAsync({
       content: { title: 'Missed call', body: `${r.title} tried to ${r.kind === 'video' ? 'video ' : ''}call you`, data: { type: 'missed_call', callId: p.callId } },
@@ -69,6 +83,15 @@ async function onEnded(p: { callId: string; reason?: string }) {
   }
 }
 const onHandled = (p: { callId: string }) => void onEnded({ callId: p.callId });
+
+// Decline on the call notification: reject it from here — the app stays closed
+CallNotify?.addListener('onCallAction', (a) => {
+  if (a.action !== 'decline') return;
+  ringing.delete(a.callId);
+  const s = getSocket();
+  if (!s.connected) s.connect();
+  s.emit('call:reject', { callId: a.callId });
+});
 
 // New messages → phone notification (sender + text); read elsewhere → clear it
 const onMessage = (p: Parameters<typeof notifyMessage>[0]) => void notifyMessage(p);
@@ -113,6 +136,25 @@ async function askBatteryExemption() {
   }
 }
 
+/**
+ * Android 14+: the full-screen call screen (ringing over the lock screen) needs "Full screen notifications", which a
+ * phone may have off. Ask once; without it a locked phone only shows the call notification.
+ */
+async function askFullScreenCalls() {
+  try {
+    if (!CallNotify || CallNotify.canUseFullScreenIntent()) return;
+    if (await SecureStore.getItemAsync(FULL_SCREEN_ASKED_KEY)) return;
+    await SecureStore.setItemAsync(FULL_SCREEN_ASKED_KEY, '1');
+    Alert.alert(
+      'Show calls on the lock screen',
+      'Allow full-screen notifications so incoming calls appear on your screen even when the phone is locked.',
+      [{ text: 'Not now', style: 'cancel' }, { text: 'Allow', onPress: () => CallNotify?.openFullScreenIntentSettings() }],
+    );
+  } catch {
+    // not available on this phone
+  }
+}
+
 /** True while the background service (and its message / call listeners) is running. */
 export const callServiceRunning = () => Platform.OS === 'android' && BackgroundService.isRunning();
 
@@ -133,7 +175,8 @@ export async function startCallService(userId?: string) {
       linkingURI: 'dualsphere://',
       foregroundServiceType: ['specialUse'],
     });
-    void askBatteryExemption();
+    await askBatteryExemption();
+    void askFullScreenCalls();
   } catch {
     // refused (background start, missing permission) — calls still ring while the app is open
   } finally {
@@ -143,6 +186,7 @@ export async function startCallService(userId?: string) {
 
 export async function stopCallService() {
   ringing.clear();
+  CallNotify?.cancelAll();
   me = null;
   setNotifyUser(null);
   void dismissCallNotifications();

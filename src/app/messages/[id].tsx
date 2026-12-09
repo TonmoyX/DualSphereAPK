@@ -13,7 +13,7 @@ import { ReportSheet } from '@/components/post-card';
 import { TopBar } from '@/components/top-bar';
 import { Button, Center, Sheet, SheetItem, Spinner, Verified } from '@/components/ui';
 import { useTyping } from '@/hooks/use-dm';
-import { del, errorMessage, get, patch, post, put } from '@/lib/api';
+import { ApiError, del, errorMessage, get, patch, post, put } from '@/lib/api';
 import { appendMessage, convTitle, dmKeys, patchConversation, patchMessage, presenceText, removeMessage } from '@/lib/dm';
 import type { ChatMessage, Conversation, Media, MessagePage } from '@/lib/types';
 import { useAuth } from '@/providers/auth';
@@ -37,6 +37,25 @@ const same = (a?: ChatMessage, b?: ChatMessage) =>
 const makeClientId = () => `c-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
 type Send = SendPayload & { replyTo?: ChatMessage | null; anonymous?: boolean };
+
+/**
+ * Send a message, trying again a few times on a brief hiccup instead of showing "failed" straight away: a busy server
+ * (429 / 502 / 504) or, for photos and voice notes, a dropped connection (the server recognises the same attachments
+ * and returns the message it already saved, so a retry never posts twice). Text isn't retried after a dropped
+ * connection: it may have arrived, and sending it again could duplicate it.
+ */
+async function sendWithRetry(path: string, body: { mediaIds?: string[] } & Record<string, unknown>): Promise<{ message: ChatMessage }> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await post<{ message: ChatMessage }>(path, body);
+    } catch (e) {
+      const busy = e instanceof ApiError && [429, 502, 504].includes(e.status);
+      const dropped = e instanceof ApiError && e.status === 0 && !!body.mediaIds?.length;
+      if (attempt >= 3 || !(busy || dropped)) throw e;
+      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+    }
+  }
+}
 
 export default function Thread() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -154,7 +173,7 @@ export default function Thread() {
     appendMessage(qc, id, temp);
     setReplyTo(null);
     scrollToBottom();
-    post<{ message: ChatMessage }>(`/conversations/${id}/messages`, { content: p.content, mediaIds: p.mediaIds, heart: p.heart, replyToId: reply?.id ?? null, clientId, voiceDuration: p.voiceDuration, anonymous: p.anonymous || undefined })
+    sendWithRetry(`/conversations/${id}/messages`, { content: p.content, mediaIds: p.mediaIds, heart: p.heart, replyToId: reply?.id ?? null, clientId, voiceDuration: p.voiceDuration, anonymous: p.anonymous || undefined })
       .then(({ message }) => {
         appendMessage(qc, id, message, clientId);
         retryMap.current.delete(temp.id);

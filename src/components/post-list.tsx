@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { FileText } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
 import { FlatList, RefreshControl, Text, View, type ListViewToken } from 'react-native';
 import { errorMessage, get, post as apiPost } from '@/lib/api';
 import { getSocket } from '@/lib/socket';
@@ -8,6 +8,7 @@ import { useTheme } from '@/lib/theme';
 import type { FeedPage, Post } from '@/lib/types';
 import { FeedItem, FeedPlayback, FeedPlaybackProvider } from '@/lib/feed-autoplay';
 import { useAuth } from '@/providers/auth';
+import { liteDevice } from '@/lib/perf';
 import { useNavSpace } from './glass';
 import { PostCard } from './post-card';
 import { Button, Empty, Spinner } from './ui';
@@ -27,8 +28,15 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
     initialPageParam: '',
     getNextPageParam: (last) => (last.hasMore && last.cursor ? last.cursor : undefined),
   });
-  const pinned = q.data?.pages[0]?.pinned ?? [];
-  const posts = [...pinned, ...(q.data?.pages.flatMap((p) => p.posts) ?? []).filter((p) => !pinned.some((x) => x.id === p.id))];
+  // Same array between renders unless the data changed — the list doesn't re-check every row on unrelated updates
+  const posts = useMemo(() => {
+    const pinned = q.data?.pages[0]?.pinned ?? [];
+    const pinnedIds = new Set(pinned.map((x) => x.id));
+    return [...pinned, ...(q.data?.pages.flatMap((p) => p.posts) ?? []).filter((p) => !pinnedIds.has(p.id))];
+  }, [q.data]);
+
+  const postsRef = useRef(posts);
+  useEffect(() => { postsRef.current = posts; }, [posts]);
 
   // Views: posts that were on screen, sent in small batches (the server counts each person once, never the author)
   const seen = useRef(new Set<string>());
@@ -73,6 +81,15 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
       onViewableItemsChanged: ({ viewableItems }: { viewableItems: ListViewToken[] }) =>
         playback.setVisible(viewableItems.filter((v) => v.isViewable && v.item).map((v) => (v.item as Post).id)),
     },
+    {
+      // On screen, plus one post either side — a video's player is ready a moment before it scrolls in
+      viewabilityConfig: { itemVisiblePercentThreshold: 1 },
+      onViewableItemsChanged: ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+        const idx = viewableItems.filter((v) => v.isViewable && v.index != null).map((v) => v.index!);
+        if (!idx.length) return; // a momentary empty list mid-scroll — keep what's loaded
+        playback.setNear(postsRef.current.slice(Math.max(0, Math.min(...idx) - 1), Math.max(...idx) + 2).map((p) => p.id));
+      },
+    },
   ]);
 
   const renderItem = useCallback(({ item }: { item: Post }) => <FeedItem id={item.id}><View style={{ paddingHorizontal: 10, paddingBottom: 10 }}><PostCard post={item} /></View></FeedItem>, []);
@@ -91,8 +108,10 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
       viewabilityConfigCallbackPairs={viewPairs}
       onScroll={onScroll ? (e) => onScroll(e.nativeEvent.contentOffset.y, e.nativeEvent.contentSize.height, e.nativeEvent.layoutMeasurement.height) : undefined}
       scrollEventThrottle={16}
-      initialNumToRender={4}
-      windowSize={7}
+      initialNumToRender={liteDevice ? 3 : 4}
+      maxToRenderPerBatch={liteDevice ? 2 : 4}
+      updateCellsBatchingPeriod={liteDevice ? 80 : 50}
+      windowSize={liteDevice ? 5 : 7}
       removeClippedSubviews
       contentContainerStyle={{ paddingBottom: Math.max(24, navSpace) }}
       ListFooterComponent={q.isFetchingNextPage ? <Spinner style={{ marginVertical: 20 }} /> : undefined}

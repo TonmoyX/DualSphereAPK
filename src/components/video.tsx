@@ -7,6 +7,8 @@ import { feedSoundOn, setFeedSound, useFeedAutoplay } from '@/lib/feed-autoplay'
 import { Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 const setMuted = (p: VideoPlayer, m: boolean) => { p.muted = m; };
+/** Video sizes seen so far: a video whose player was let go keeps its box shape (no jump when it comes back). */
+const knownSizes = new Map<string, { width: number; height: number }>();
 /** At (or right at) the end? On Android `play()` there does nothing, so the video has to start over instead. */
 const atEnd = (p: VideoPlayer) => p.duration > 0 && p.currentTime >= p.duration - 0.3;
 /** Play — or, once the video has finished, play it again from the start. */
@@ -22,14 +24,22 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   /** In a post list: play by itself while on screen, pause when scrolled away (see feed-autoplay) */
   feedAutoplay?: boolean;
 }) {
-  const player = useVideoPlayer(uri, (p) => {
+  // In a post list a video only gets a player (decoder + buffer) while its post is on screen — scrolled past ones
+  // let theirs go, so long feeds stay light on phones with little memory
+  const feed = useFeedAutoplay(feedAutoplay);
+  // (Android / iOS — the web preview keeps every player, its <video> elements are cheap there)
+  const load = Platform.OS === 'web' || !feed.inFeed || feed.near || feed.active;
+  const player = useVideoPlayer(load ? uri : null, (p) => {
     p.loop = loop;
     if (autoPlay && active) p.play();
   });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+  const { status } = useEvent(player, 'statusChange', { status: player.status });
   const { videoTrack } = useEvent(player, 'videoTrackChange', { videoTrack: player.videoTrack });
   const webSize = useWebVideoSize(fit === 'auto' || autoWidth ? uri : null);
-  const size = videoTrack?.size?.width ? videoTrack.size : webSize;
+  const trackSize = videoTrack?.size?.width ? videoTrack.size : null;
+  if (trackSize) knownSizes.set(uri, trackSize);
+  const size = trackSize ?? knownSizes.get(uri) ?? webSize;
   const landscape = !!size && size.width > size.height;
   const box = autoWidth ? mediaBox(autoWidth, size) : null;
   const contentFit = box ? (box.clamped ? 'cover' : 'contain') : fit === 'auto' ? (landscape ? 'contain' : 'cover') : fit ?? (controls ? 'contain' : 'cover');
@@ -56,7 +66,6 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
 
   // ── Feed autoplay: plays while this post is the top-most video on screen, pauses when scrolled away.
   // If the person pauses it themselves it stays paused until it leaves the screen and comes back.
-  const feed = useFeedAutoplay(feedAutoplay);
   const { muted } = useEvent(player, 'mutedChange', { muted: player.muted });
   const shouldPlay = feed.inFeed && feed.active && focused;
   const userPaused = useRef(false);
@@ -73,7 +82,7 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
       if (!feed.active) userPaused.current = false; // left the screen → autoplay again next time it's seen
       if (player.playing) { selfPaused.current = true; player.pause(); }
     }
-  }, [feed.inFeed, feed.active, shouldPlay, player]);
+  }, [feed.inFeed, feed.active, shouldPlay, player, status]); // status: a just-created player that wasn't ready yet
   useEffect(() => {
     if (!feed.inFeed) return;
     if (wasPlaying.current && !isPlaying) {

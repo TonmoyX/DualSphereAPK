@@ -9,6 +9,8 @@ import { getSocket } from '@/lib/socket';
 import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { ACCEPT_ACTION, DECLINE_ACTION, dismissCallNotifications, isCallPush, isMessagePush } from '@/lib/push';
+import { callServiceRunning } from '@/lib/call-service';
+import CallNotify from '../../modules/call-notify';
 import { useAuth } from './auth';
 import { useToast } from './toast';
 
@@ -77,6 +79,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const remote = useRef<MediaStream | null>(null);
   const pendingIce = useRef<RTCIceCandidateInit[]>([]);
   const stopTone = useRef<() => void>(() => {});
+  const inAppRing = useRef(false);
+  const startInAppRing = () => {
+    const stop = startRing('ring');
+    inAppRing.current = true;
+    stopTone.current = () => { inAppRing.current = false; stop(); };
+  };
   const callRef = useRef<DirectCall | null>(null);
   const groupRef = useRef<ActiveGroup | null>(null);
   const startedAt = useRef(0);
@@ -415,7 +423,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       startedAt.current = 0;
       updateCall({ callId: p.callId, conversationId: p.conversationId, peer: p.from, kind: p.kind, direction: 'in' });
       setPhaseBoth('incoming');
-      stopTone.current = startRing('ring');
+      // Off screen with the background service on → the phone-style call notification rings (call-service); the app's
+      // own ringtone starts once it's opened (see "Back in the app" below), so it never rings twice
+      if (AppState.currentState === 'active' || !CallNotify || !callServiceRunning()) startInAppRing();
       // Opened from the ringing notification before this event arrived → finish what the person tapped
       const pend = pendingPush.current;
       if (pend?.callId === p.callId) {
@@ -541,27 +551,36 @@ export function CallProvider({ children }: { children: ReactNode }) {
   });
   useEffect(() => {
     if (!user) return;
+    // A tap on a ringing call (notification, its Answer / Decline, or the full-screen call screen)
+    const onCallTap = (callId: string, action: 'accept' | 'decline' | 'open') => {
+      const ringingHere = callRef.current?.callId === callId && phaseRef.current === 'incoming';
+      if (action === 'decline') {
+        if (ringingHere) declineRef.current();
+        else getSocket().emit('call:reject', { callId });
+        return;
+      }
+      const answer = action === 'accept';
+      if (ringingHere) {
+        if (answer) void acceptRef.current();
+        return;
+      }
+      pendingPush.current = { callId, answer };
+      if (!getSocket().connected) getSocket().connect();
+      getSocket().emit('call:resync'); // the socket may have stayed connected (background service) — ask again
+    };
     const handle = (r: Notifications.NotificationResponse) => {
       const d = r.notification.request.content.data;
       void Notifications.dismissNotificationAsync(r.notification.request.identifier).catch(() => {});
       // New-message notification → open that chat (a moment later on cold start, once navigation is mounted)
       if (isMessagePush(d)) { setTimeout(() => router.push(`/messages/${d.conversationId}`), 300); return; }
       if (!isCallPush(d)) return;
-      const ringingHere = callRef.current?.callId === d.callId && phaseRef.current === 'incoming';
-      if (r.actionIdentifier === DECLINE_ACTION) {
-        if (ringingHere) declineRef.current();
-        else getSocket().emit('call:reject', { callId: d.callId });
-        return;
-      }
-      const answer = r.actionIdentifier === ACCEPT_ACTION;
-      if (ringingHere) {
-        if (answer) void acceptRef.current();
-        return;
-      }
-      pendingPush.current = { callId: d.callId, answer };
-      if (!getSocket().connected) getSocket().connect();
-      getSocket().emit('call:resync'); // the socket may have stayed connected (background service) — ask again
+      onCallTap(d.callId, r.actionIdentifier === DECLINE_ACTION ? 'decline' : r.actionIdentifier === ACCEPT_ACTION ? 'accept' : 'open');
     };
+    // Phone-style call notification (native): Decline is handled by call-service while the app is closed; here the
+    // app is open (or was opened by the tap) → Answer / open. The tap that cold-started the app is waiting for us.
+    const nativeSub = CallNotify?.addListener('onCallAction', (a) => { if (a.action !== 'decline') onCallTap(a.callId, a.action); });
+    const launchTap = CallNotify?.takePendingAction();
+    if (launchTap) onCallTap(launchTap.callId, launchTap.action);
     // App (re)opened while a call is still ringing for me (e.g. it was swiped away) → show the ringing banner again
     getSocket().emit('call:resync');
     const sub = Notifications.addNotificationResponseReceivedListener(handle);
@@ -573,15 +592,28 @@ export function CallProvider({ children }: { children: ReactNode }) {
         handle(r);
       })
       .catch(() => {});
-    return () => sub.remove();
+    return () => { sub.remove(); nativeSub?.remove(); };
   }, [user]);
-  // Back in the app: drop stale "Incoming call" notifications (keep the one still ringing, if any)
+  // Back in the app: drop stale "Incoming call" notifications (keep the one still ringing, if any). A call still
+  // ringing moves from the phone-style notification to the in-app call screen and its ringtone.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') void dismissCallNotifications(phaseRef.current === 'incoming' ? (callRef.current?.callId ?? undefined) : undefined);
+      if (st !== 'active') return;
+      const ringingId = phaseRef.current === 'incoming' ? (callRef.current?.callId ?? undefined) : undefined;
+      void dismissCallNotifications(ringingId);
+      if (ringingId && CallNotify) {
+        CallNotify.cancelIncomingCall(ringingId);
+        if (!inAppRing.current) startInAppRing();
+      }
     });
     return () => sub.remove();
   }, []);
+  // Opened over the lock screen for a call → stay there while it rings / lasts, then hand the phone back to the lock
+  // screen (the app isn't shown over it otherwise)
+  const inCall = phase !== 'idle' || !!active;
+  useEffect(() => {
+    if (!inCall) void CallNotify?.setShowOverLockScreen(false).catch(() => {});
+  }, [inCall]);
 
   // Stuck connecting → give up after 30 s
   useEffect(() => {

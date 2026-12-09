@@ -31,7 +31,7 @@ export default function TabsLayout() {
   // The tab bar floats over the screens (position: absolute), so they run to the bottom edge under the glass
   return (
     <FloatingNavArea>
-    <Tabs tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false }}>
+    <Tabs tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false, freezeOnBlur: true }}>
       <Tabs.Screen name="index" />
       <Tabs.Screen name="reels" />
       <Tabs.Screen name="friends" />

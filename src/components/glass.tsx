@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ComponentRef, type ReactNode, type RefObject } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { liteDevice } from '@/lib/perf';
 import { useTheme } from '@/lib/theme';
 
 /**
@@ -56,8 +57,10 @@ export function Glass({ children, target, radius = 999, style, contentStyle, dar
 }) {
   const theme = useTheme();
   const isDark = dark ?? theme.isDark;
-  // Real blur everywhere except Android without a target
-  const blurred = Platform.OS !== 'android' || !!target;
+  // Real blur everywhere except Android without a target — and lower-end Android phones, where re-blurring the page
+  // on every scrolled frame costs more than it's worth (they get the frosted look instead)
+  const liveTarget = target && !liteDevice ? target : null;
+  const blurred = Platform.OS !== 'android' || !!liveTarget;
   // Like macOS / iOS glass: a heavy blur of whatever is behind, a thin see-through tint, and a bright glassy rim —
   // brightest along the top-left edge, fading towards the bottom-right — plus a soft inner glow and a drop shadow.
   // Without real blur (Android, no target) the tint turns frosted and mostly opaque.
@@ -74,8 +77,8 @@ export function Glass({ children, target, radius = 999, style, contentStyle, dar
         <BlurView
           intensity={80}
           tint={isDark ? 'dark' : 'default'}
-          blurMethod={target ? 'dimezisBlurView' : 'none'}
-          blurTarget={target ?? undefined}
+          blurMethod={liveTarget ? 'dimezisBlurView' : 'none'}
+          blurTarget={liveTarget ?? undefined}
           style={StyleSheet.absoluteFill}
         />
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />

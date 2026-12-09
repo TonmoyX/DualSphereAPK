@@ -10,16 +10,23 @@ import { FeedVideo, mediaBox } from './video';
 const imageSizes = new Map<string, { width: number; height: number }>();
 /** Width of a feed card's media, once measured — later cards start at the right size (no second layout pass). */
 let cardWidth = 0;
+/** Very wide photos (> ~5:1) still get a readable strip; the rest of the box is letterboxed, nothing is cut off. */
+const MIN_WIDE_HEIGHT = 84;
 
 function SingleImage({ uri, width, onPress }: { uri: string; width: number; onPress: () => void }) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(() => imageSizes.get(uri) ?? null);
   const box = mediaBox(width, size ?? { width: 1, height: 1 });
+  // Wide photos (panoramas, banners, screenshots of wide pages) are shown whole: the box follows the photo's own
+  // shape instead of a 2:1 crop that cut most of it away. Only tall photos keep the cropped 4:5 box.
+  const ratio = size && size.width > 0 && size.height > 0 ? size.height / size.width : 1;
+  const wide = ratio < 0.5;
+  const height = wide ? Math.max(MIN_WIDE_HEIGHT, Math.round(width * ratio)) : box.height;
   return (
-    <Pressable onPress={onPress} style={{ width, height: box.height, backgroundColor: '#111' }}>
+    <Pressable onPress={onPress} style={{ width, height, backgroundColor: '#111' }}>
       <Image
         source={{ uri }}
         style={{ flex: 1 }}
-        contentFit={box.clamped ? 'cover' : 'contain'}
+        contentFit={wide || !box.clamped ? 'contain' : 'cover'}
         cachePolicy="memory-disk"
         recyclingKey={uri}
         transition={size ? 0 : 150}

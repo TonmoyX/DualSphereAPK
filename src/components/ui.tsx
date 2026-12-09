@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { BadgeCheck, ShieldCheck, VenetianMask, X } from 'lucide-react-native';
-import type { ReactNode } from 'react';
+import { BadgeCheck, Eye, EyeOff, ShieldCheck, VenetianMask, X } from 'lucide-react-native';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/lib/theme';
@@ -96,18 +96,36 @@ export function Button({
   );
 }
 
-export function Input({ style, error, ...props }: TextInputProps & { error?: string }) {
+/** Text field. Password fields (secureTextEntry) get an eye button to show / hide what was typed. */
+export function Input({ style, error, secureTextEntry, ...props }: TextInputProps & { error?: string }) {
   const { c } = useTheme();
+  const [shown, setShown] = useState(false);
+  const password = !!secureTextEntry;
   return (
     <View style={{ gap: 4 }}>
-      <TextInput
-        placeholderTextColor={c.mutedFg}
-        {...props}
-        style={[
-          { height: 50, borderRadius: 14, borderWidth: 1, borderColor: error ? c.destructive : c.border, backgroundColor: c.card, paddingHorizontal: 16, fontSize: 16, color: c.foreground },
-          style,
-        ]}
-      />
+      <View>
+        <TextInput
+          placeholderTextColor={c.mutedFg}
+          {...props}
+          secureTextEntry={password && !shown}
+          style={[
+            { height: 50, borderRadius: 14, borderWidth: 1, borderColor: error ? c.destructive : c.border, backgroundColor: c.card, paddingHorizontal: 16, fontSize: 16, color: c.foreground },
+            password && { paddingRight: 52 },
+            style,
+          ]}
+        />
+        {password && (
+          <Pressable
+            onPress={() => setShown((v) => !v)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={shown ? 'Hide password' : 'Show password'}
+            style={({ pressed }) => ({ position: 'absolute', right: 4, top: 0, bottom: 0, width: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+          >
+            {shown ? <EyeOff size={20} color={c.mutedFg} /> : <Eye size={20} color={c.mutedFg} />}
+          </Pressable>
+        )}
+      </View>
       {!!error && <Text style={{ color: c.destructive, fontSize: 12, marginLeft: 6 }}>{error}</Text>}
     </View>
   );

@@ -7,7 +7,10 @@ let socket: Socket | null = null;
 export function getSocket(): Socket {
   if (!socket) {
     socket = io(API_URL, {
-      transports: ['websocket'],
+      // WebSocket first; on networks that block or keep breaking it (some mobile carriers, captive Wi-Fi) fall back
+      // to HTTP long-polling instead of never connecting — messages and calls still arrive
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       // come back fast after a drop (phone waking up, network switch): a call may be ringing for us right now
       reconnectionDelay: 500,
       reconnectionDelayMax: 3000,

@@ -1,28 +1,49 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Mic, MicOff, Minimize2, Phone, PhoneOff, SwitchCamera, Users, Video, VideoOff, Volume2, VolumeX } from 'lucide-react-native';
+import { Mic, MicOff, Minimize2, Phone, PhoneOff, ScreenShare, ScreenShareOff, SwitchCamera, Users, Video, VideoOff } from 'lucide-react-native';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Easing, Modal, PanResponder, Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import { rtc } from '@/lib/rtc';
 import type { CallUser, DirectCall, Phase, Tile } from '@/providers/calls';
 import { Avatar } from './ui';
 
 const BG: [string, string, string] = ['#1e1b4b', '#0f172a', '#042f2e'];
 
-function CtrlBtn({ icon, label, onPress, active, danger, size = 60 }: { icon: ReactNode; label?: string; onPress: () => void; active?: boolean; danger?: boolean; size?: number }) {
+/** Speaker cone (same drawing as the lucide icons) with sound waves: 2 on the earpiece, 3 when loud. */
+const WAVES = [
+  'M13.95 9.11A4.5 4.5 0 0 1 13.95 14.89',
+  'M16.63 6.86A8 8 0 0 1 16.63 17.14',
+  'M19.31 4.61A11.5 11.5 0 0 1 19.31 19.39',
+];
+function SpeakerIcon({ waves, size, color }: { waves: 2 | 3; size: number; color: string }) {
   return (
-    <View style={{ alignItems: 'center', gap: 6 }}>
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
+      {WAVES.slice(0, waves).map((d) => <Path key={d} d={d} />)}
+    </Svg>
+  );
+}
+
+function CtrlBtn({ icon, label, onPress, active, accent, danger, size = 60 }: { icon: ReactNode; label?: string; onPress: () => void; active?: boolean; accent?: string; danger?: boolean; size?: number }) {
+  return (
+    <View style={{ alignItems: 'center', gap: 6, minWidth: size + 4 }}>
       <Pressable
         onPress={onPress}
         accessibilityLabel={label}
+        accessibilityState={{ selected: !!active }}
         style={({ pressed }) => ({
-          width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1,
-          backgroundColor: danger ? '#ef4444' : active ? '#fff' : 'rgba(255,255,255,0.16)',
+          width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center',
+          transform: [{ scale: pressed ? 0.92 : 1 }],
+          backgroundColor: danger ? '#ef4444' : accent ?? (active ? '#fff' : 'rgba(255,255,255,0.12)'),
+          borderWidth: active || accent || danger ? 0 : 1, borderColor: 'rgba(255,255,255,0.22)',
+          shadowColor: accent ?? '#000', shadowOpacity: accent ? 0.6 : 0.25, shadowRadius: accent ? 12 : 6, shadowOffset: { width: 0, height: 3 },
+          elevation: accent ? 8 : 0,
         })}
       >
         {icon}
       </Pressable>
-      {!!label && <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 11 }}>{label}</Text>}
+      {!!label && <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ maxWidth: size + 14, color: 'rgba(255,255,255,0.9)', fontSize: 11, fontWeight: '600', textAlign: 'center' }}>{label}</Text>}
     </View>
   );
 }
@@ -107,27 +128,61 @@ type Controls = {
   cameraOn: boolean; muted: boolean; speaker: boolean;
   onMute: () => void; onCamera: () => void; onFlip: () => void; onSpeaker: () => void;
 };
+type ShareControls = { sharing?: boolean; onShare?: () => void };
 
-function ControlBar({ cameraOn, muted, speaker, onMute, onCamera, onFlip, onSpeaker, onEnd, endLabel }: Controls & { onEnd: () => void; endLabel: string }) {
+const SHARE_ON = '#10b981';
+
+/** In-call buttons: round buttons in one row inside a frosted panel that stands out over video or the gradient. */
+function ControlBar({ cameraOn, muted, speaker, onMute, onCamera, onFlip, onSpeaker, onEnd, endLabel, sharing, onShare }: Controls & ShareControls & { onEnd: () => void; endLabel: string }) {
+  const { width } = useWindowDimensions();
+  const count = 3 + (rtc.speakerControl ? 1 : 0) + (rtc.canSwitchCamera && cameraOn && !sharing ? 1 : 0) + (onShare ? 1 : 0);
+  // Up to six round buttons must fit a small phone: shrink them a little rather than wrap
+  const size = Math.max(42, Math.min(56, Math.floor((Math.min(width, 520) - 28 - 32 - (count - 1) * 8) / count) - 4));
+  const icon = Math.round(size * 0.42);
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'flex-start', paddingHorizontal: 8 }}>
-      {rtc.speakerControl && (
-        <CtrlBtn label={speaker ? 'Speaker' : 'Phone'} active={speaker} onPress={onSpeaker} icon={speaker ? <Volume2 size={26} color="#111" /> : <VolumeX size={26} color="#fff" />} />
-      )}
-      <CtrlBtn label={cameraOn ? 'Camera' : 'Camera off'} active={cameraOn} onPress={onCamera} icon={cameraOn ? <Video size={26} color="#111" /> : <VideoOff size={26} color="#fff" />} />
-      {rtc.canSwitchCamera && cameraOn && <CtrlBtn label="Flip" onPress={onFlip} icon={<SwitchCamera size={26} color="#fff" />} />}
-      <CtrlBtn label={muted ? 'Unmute' : 'Mute'} active={muted} onPress={onMute} icon={muted ? <MicOff size={26} color="#111" /> : <Mic size={26} color="#fff" />} />
-      <CtrlBtn label={endLabel} danger onPress={onEnd} icon={<PhoneOff size={26} color="#fff" />} />
+    <View style={{ marginHorizontal: 14, alignSelf: 'center', width: Math.min(width - 28, 520), borderRadius: 32, overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', backgroundColor: 'rgba(12,14,32,0.62)' }}>
+      {/* Glassy light: brighter at the top edge, fading down — reads as a raised panel over any background */}
+      <LinearGradient colors={['rgba(255,255,255,0.16)', 'rgba(255,255,255,0.04)', 'rgba(255,255,255,0)']} locations={[0, 0.45, 1]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+      <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          {rtc.speakerControl && (
+            <CtrlBtn size={size} label={speaker ? 'Speaker' : 'Phone'} active={speaker} onPress={onSpeaker} icon={speaker ? <SpeakerIcon waves={3} size={icon} color="#111" /> : <SpeakerIcon waves={2} size={icon} color="#fff" />} />
+          )}
+          <CtrlBtn size={size} label="Camera" active={cameraOn && !sharing} onPress={onCamera} icon={cameraOn && !sharing ? <Video size={icon} color="#111" /> : <VideoOff size={icon} color="#fff" />} />
+          {rtc.canSwitchCamera && cameraOn && !sharing && <CtrlBtn size={size} label="Flip" onPress={onFlip} icon={<SwitchCamera size={icon} color="#fff" />} />}
+          <CtrlBtn size={size} label={muted ? 'Unmute' : 'Mute'} active={muted} onPress={onMute} icon={muted ? <MicOff size={icon} color="#111" /> : <Mic size={icon} color="#fff" />} />
+          {onShare && (
+            <CtrlBtn size={size} label={sharing ? 'Stop' : 'Share'} accent={sharing ? SHARE_ON : undefined} onPress={onShare}
+              icon={sharing ? <ScreenShareOff size={icon} color="#fff" /> : <ScreenShare size={icon} color="#fff" />} />
+          )}
+          <CtrlBtn size={size} label={endLabel} danger onPress={onEnd} icon={<PhoneOff size={icon} color="#fff" />} />
+        </View>
+      </View>
     </View>
   );
 }
 
-export function CallScreen({ call, phase, status, localStream, remoteStream, remoteVideo, minimized, onMinimize, onHangUp, ...controls }: Controls & {
-  call: DirectCall; phase: Phase; status: string; localStream: MediaStream | null; remoteStream: MediaStream | null; remoteVideo: boolean;
+function ShareChip({ text, onStop }: { text: string; onStop?: () => void }) {
+  return (
+    <View style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 999, paddingLeft: 12, paddingRight: onStop ? 6 : 12, paddingVertical: 6, backgroundColor: 'rgba(16,185,129,0.92)' }}>
+      <ScreenShare size={15} color="#fff" />
+      <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{text}</Text>
+      {onStop && (
+        <Pressable onPress={onStop} hitSlop={8} style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: 'rgba(0,0,0,0.25)' }}>
+          <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>Stop</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+export function CallScreen({ call, phase, status, localStream, remoteStream, remoteVideo, remoteScreen, minimized, onMinimize, onHangUp, sharing, onShare, ...controls }: Controls & ShareControls & {
+  call: DirectCall; phase: Phase; status: string; localStream: MediaStream | null; remoteStream: MediaStream | null; remoteVideo: boolean; remoteScreen?: boolean;
   minimized: boolean; onMinimize: (v: boolean) => void; onHangUp: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const showLocal = controls.cameraOn && !!localStream;
+  // While sharing, the camera isn't being sent — no self-view bubble (it would cover what's being shown)
+  const showLocal = controls.cameraOn && !!localStream && !sharing;
   const ended = phase === 'ended';
   const [fill, setFill] = useState(false);
   const lastTap = useRef(0);
@@ -147,7 +202,7 @@ export function CallScreen({ call, phase, status, localStream, remoteStream, rem
           {remoteVideo && remoteStream ? (
             // Their video, centred on screen (whole picture); double-tap to fill the screen
             <Pressable onPress={onVideoTap} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }}>
-              <rtc.Video stream={remoteStream} fit={fill ? 'cover' : 'contain'} style={{ width: '100%', height: '100%' }} />
+              <rtc.Video stream={remoteStream} fit={fill && !remoteScreen ? 'cover' : 'contain'} style={{ width: '100%', height: '100%' }} />
             </Pressable>
           ) : (
             <LinearGradient colors={BG} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
@@ -164,6 +219,7 @@ export function CallScreen({ call, phase, status, localStream, remoteStream, rem
               <View style={{ alignItems: 'center', marginTop: 4 }}>
                 <Text style={{ color: '#fff', fontSize: 18, fontWeight: '700', textShadowColor: '#000', textShadowRadius: 6 }}>{call.peer.displayName}</Text>
                 <Text style={{ color: '#fff', fontSize: 13, textShadowColor: '#000', textShadowRadius: 6 }}>{status}</Text>
+                {remoteScreen && <ShareChip text={`${call.peer.displayName.split(' ')[0]} is sharing their screen`} />}
               </View>
             ) : (
               <View style={{ alignItems: 'center', marginTop: 50, gap: 12 }}>
@@ -175,10 +231,15 @@ export function CallScreen({ call, phase, status, localStream, remoteStream, rem
               </View>
             )}
             <View style={{ flex: 1 }} />
-            {!ended && <ControlBar {...controls} onEnd={onHangUp} endLabel="End" />}
+            {sharing && !ended && (
+              <View style={{ alignItems: 'center', marginBottom: 12 }}>
+                <ShareChip text="You're sharing your screen" onStop={onShare} />
+              </View>
+            )}
+            {!ended && <ControlBar {...controls} sharing={sharing} onShare={onShare} onEnd={onHangUp} endLabel="End" />}
           </View>
           {showLocal && (
-            <DraggablePip top={insets.top + 64} bottom={insets.bottom + 130}>
+            <DraggablePip top={insets.top + 64} bottom={insets.bottom + 230}>
               <rtc.Video stream={localStream} mirror fit="cover" style={{ width: '100%', height: '100%' }} />
             </DraggablePip>
           )}

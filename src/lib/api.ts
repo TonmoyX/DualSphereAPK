@@ -1,5 +1,6 @@
 import * as SecureStoreNative from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { isOnline, reportLatency } from './network';
 
 // expo-secure-store is a no-op on web → the web preview keeps tokens in localStorage instead (native stays in the Keychain/Keystore)
 const SecureStore = Platform.OS === 'web'
@@ -67,12 +68,42 @@ export async function clearTokens() {
 }
 export const currentRefreshToken = () => refreshToken;
 
+/**
+ * fetch with a time limit: on a weak connection a request could otherwise hang for minutes with a spinner.
+ * Reads give up sooner than writes (a write may still be going through). The caller's own abort signal still works.
+ */
+const READ_TIMEOUT_MS = 20_000;
+const WRITE_TIMEOUT_MS = 45_000;
+export class TimeoutError extends Error {}
+export async function timedFetch(url: string, init: RequestInit = {}, ms?: number): Promise<Response> {
+  const method = (init.method ?? 'GET').toUpperCase();
+  const limit = ms ?? (method === 'GET' ? READ_TIMEOUT_MS : WRITE_TIMEOUT_MS);
+  const ctrl = new AbortController();
+  const outer = init.signal;
+  const onAbort = () => ctrl.abort();
+  if (outer) { if (outer.aborted) ctrl.abort(); else outer.addEventListener('abort', onAbort); }
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, limit);
+  const started = Date.now();
+  try {
+    const res = await fetch(url, { ...init, signal: ctrl.signal });
+    if (method === 'GET') reportLatency(Date.now() - started);
+    return res;
+  } catch (e) {
+    if (timedOut) { reportLatency(limit); throw new TimeoutError('timeout'); }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    outer?.removeEventListener('abort', onAbort);
+  }
+}
+
 type RefreshResult = 'ok' | 'invalid' | 'unreachable';
 let refreshing: Promise<RefreshResult> | null = null;
 
 async function refreshSession(): Promise<RefreshResult> {
   if (!refreshToken) return 'invalid';
-  refreshing ??= fetch(`${API_URL}/api/v1/auth/refresh`, {
+  refreshing ??= timedFetch(`${API_URL}/api/v1/auth/refresh`, {
     method: 'POST',
     credentials: 'omit',
     headers: { 'Content-Type': 'application/json', 'X-Client': 'mobile' },
@@ -118,9 +149,11 @@ type Opts = Omit<RequestInit, 'body'> & { body?: unknown; retry?: boolean };
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
   const { body, retry = true, headers, ...rest } = opts;
+  // Known to be offline: fail at once with a clear message instead of waiting for the request to time out
+  if (!isOnline()) throw new ApiError(0, 'OFFLINE', "You're offline — check your internet connection");
   let res: Response;
   try {
-    res = await fetch(`${API_URL}/api/v1${path}`, {
+    res = await timedFetch(`${API_URL}/api/v1${path}`, {
       ...rest,
       credentials: 'omit',
       headers: {
@@ -131,7 +164,9 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-  } catch {
+  } catch (e) {
+    if (e instanceof TimeoutError) throw new ApiError(0, 'TIMEOUT', 'The connection is slow — please try again');
+    if (opts.signal?.aborted) throw e; // cancelled by the caller (e.g. the screen closed), not a network problem
     throw new ApiError(0, 'NETWORK', "Can't reach DualSphere — check your connection");
   }
 

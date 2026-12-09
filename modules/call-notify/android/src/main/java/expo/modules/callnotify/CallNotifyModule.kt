@@ -45,6 +45,22 @@ class CallNotifyModule : Module() {
       CallNotifier.takePending()
     }
 
+    /**
+     * Screen sharing: react-native-webrtc only starts its "mediaProjection" foreground service (required by
+     * Android 10+ before a screen capture may begin) when this option is on. Turned on by reflection so this module
+     * needs no build dependency on the WebRTC library. Returns false when the library isn't in the build.
+     */
+    Function("enableScreenShare") {
+      try {
+        val cls = Class.forName("com.oney.WebRTCModule.WebRTCModuleOptions")
+        val options = cls.getMethod("getInstance").invoke(null)
+        cls.getField("enableMediaProjectionService").setBoolean(options, true)
+        true
+      } catch (e: Throwable) {
+        false
+      }
+    }
+
     Function("isLocked") {
       CallNotifier.isLocked(context)
     }

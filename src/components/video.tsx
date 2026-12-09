@@ -4,6 +4,7 @@ import { Play, RotateCcw, Volume2, VolumeX } from 'lucide-react-native';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { feedSoundOn, setFeedSound, useFeedAutoplay } from '@/lib/feed-autoplay';
+import { useNetwork } from '@/lib/network';
 import { Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 const setMuted = (p: VideoPlayer, m: boolean) => { p.muted = m; };
@@ -27,8 +28,12 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   // In a post list a video only gets a player (decoder + buffer) while its post is on screen — scrolled past ones
   // let theirs go, so long feeds stay light on phones with little memory
   const feed = useFeedAutoplay(feedAutoplay);
+  // Data saver on a slow connection: feed videos neither start nor download by themselves — only after a tap
+  const { slow } = useNetwork();
+  const [tapped, setTapped] = useState(false);
+  const saver = feed.inFeed && slow && !tapped;
   // (Android / iOS — the web preview keeps every player, its <video> elements are cheap there)
-  const load = Platform.OS === 'web' || !feed.inFeed || feed.near || feed.active;
+  const load = !saver && (Platform.OS === 'web' || !feed.inFeed || feed.near || feed.active);
   const player = useVideoPlayer(load ? uri : null, (p) => {
     p.loop = loop;
     if (autoPlay && active) p.play();
@@ -49,7 +54,10 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   const endedRef = useRef(false);
   useEventListener(player, 'playToEnd', () => { if (!player.loop) { endedRef.current = true; setEnded(true); } });
   useEventListener(player, 'playingChange', ({ isPlaying: p }) => { if (p) { endedRef.current = false; setEnded(false); } });
-  const play = () => start(player, endedRef.current);
+  const play = () => {
+    if (saver) { setTapped(true); return; } // the player gets its video now and starts once it's ready (below)
+    start(player, endedRef.current);
+  };
 
   useEffect(() => {
     if (!active) player.pause();
@@ -67,7 +75,15 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   // ── Feed autoplay: plays while this post is the top-most video on screen, pauses when scrolled away.
   // If the person pauses it themselves it stays paused until it leaves the screen and comes back.
   const { muted } = useEvent(player, 'mutedChange', { muted: player.muted });
-  const shouldPlay = feed.inFeed && feed.active && focused;
+  const shouldPlay = feed.inFeed && feed.active && focused && !saver;
+  // Tapped in data-saver mode: start as soon as the freshly loaded video is ready
+  const startAfterTap = useRef(true);
+  useEffect(() => {
+    if (!tapped || !startAfterTap.current || status !== 'readyToPlay') return;
+    startAfterTap.current = false;
+    setMuted(player, !feedSoundOn());
+    start(player, false);
+  }, [tapped, status, player]);
   const userPaused = useRef(false);
   const selfPaused = useRef(false);
   const wasPlaying = useRef(false);

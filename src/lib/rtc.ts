@@ -2,7 +2,8 @@
 // Native (Android/iOS) WebRTC. react-native-webrtc throws on import when its native code isn't in the build
 // (Expo Go), so it's loaded lazily: calls then show "use the installed app" instead of crashing.
 import { createElement } from 'react';
-import { NativeModules, type StyleProp, type ViewStyle } from 'react-native';
+import { NativeModules, Platform, type StyleProp, type ViewStyle } from 'react-native';
+import CallNotify from '../../modules/call-notify';
 import type { RtcApi, VideoProps } from './rtc-types';
 
 let webrtc: typeof import('react-native-webrtc') | null = null;
@@ -33,6 +34,12 @@ export const rtc: RtcApi = {
   PeerConnection: (webrtc?.RTCPeerConnection ?? null) as unknown as RtcApi['PeerConnection'],
   MediaStream: (webrtc?.MediaStream ?? null) as unknown as RtcApi['MediaStream'],
   getUserMedia: (c) => webrtc!.mediaDevices.getUserMedia(c as never) as unknown as Promise<MediaStream>,
+  // Android: needs the app's screen-capture service switch (CallNotify), only in builds that have it
+  canShareScreen: !!webrtc && Platform.OS === 'android' && typeof CallNotify?.enableScreenShare === 'function',
+  getDisplayMedia: async () => {
+    if (!CallNotify?.enableScreenShare?.()) throw new Error("Screen sharing isn't available in this app version");
+    return webrtc!.mediaDevices.getDisplayMedia({}) as unknown as Promise<MediaStream>;
+  },
   Video,
   RemoteAudio: () => null, // native plays remote audio by itself
   audioStart: (kind) => { incall?.start({ media: kind }); incall?.setKeepScreenOn(true); incall?.setForceSpeakerphoneOn(kind === 'video'); },

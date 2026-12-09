@@ -74,6 +74,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [minimized, setMinimized] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
+  const [sharing, setSharing] = useState(false); // I'm sharing my screen
+  const [remoteScreen, setRemoteScreen] = useState(false); // they're sharing theirs
+  const screenTrack = useRef<MediaStreamTrack | null>(null);
   const pc = useRef<RTCPeerConnection | null>(null);
   const local = useRef<MediaStream | null>(null);
   const remote = useRef<MediaStream | null>(null);
@@ -99,6 +102,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   const cleanup = useCallback(() => {
     stopTone.current();
+    if (screenTrack.current) { screenTrack.current.onended = null; screenTrack.current.stop(); screenTrack.current = null; }
+    setSharing(false);
+    setRemoteScreen(false);
     pc.current?.close();
     pc.current = null;
     local.current?.getTracks().forEach((t) => t.stop());
@@ -240,6 +246,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setMuted(next);
   };
   const toggleCamera = async () => {
+    if (screenTrack.current) return toast('Stop sharing your screen to use the camera', 'info');
     const conn = pc.current;
     const existing = local.current?.getVideoTracks()[0];
     if (existing) {
@@ -270,6 +277,67 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const flipCamera = () => {
     const t = local.current?.getVideoTracks()[0];
     if (t) rtc.switchCamera(t);
+  };
+
+  // ── Screen share (1:1): the screen takes the place of the camera on the video lane; a voice call gets one ──
+  const renegotiate = async (conn: RTCPeerConnection) => {
+    const offer = await conn.createOffer({});
+    await conn.setLocalDescription(offer);
+    signal({ type: 'offer', sdp: offer });
+  };
+  const videoTransceiver = (conn: RTCPeerConnection) =>
+    conn.getTransceivers().find((t) => (t.sender.track?.kind === 'video' || t.receiver.track?.kind === 'video') && t.currentDirection !== 'stopped');
+
+  const stopShare = async () => {
+    const t = screenTrack.current;
+    if (!t) return;
+    screenTrack.current = null;
+    t.onended = null;
+    t.stop();
+    setSharing(false);
+    const conn = pc.current;
+    const cam = local.current?.getVideoTracks()[0] ?? null; // back to the camera (as it was before sharing)
+    const tr = conn ? videoTransceiver(conn) : undefined;
+    if (tr) await tr.sender.replaceTrack(cam).catch(() => {});
+    signal({ type: 'screen', on: false });
+    signal({ type: 'camera', on: !!cam?.enabled });
+  };
+
+  const startShare = async () => {
+    const conn = pc.current;
+    if (!conn || screenTrack.current || phaseRef.current !== 'active') return;
+    if (!rtc.canShareScreen) return toast('Screen sharing needs the latest DualSphere app', 'info');
+    let display: MediaStream;
+    try {
+      display = await rtc.getDisplayMedia();
+    } catch (e) {
+      // Cancelled at the system prompt → nothing to say; anything else is shown
+      const msg = e instanceof Error ? e.message : '';
+      if (msg && !/denied|cancel|abort|permission/i.test(msg)) toast(msg, 'error');
+      return;
+    }
+    const track = display.getVideoTracks()[0];
+    if (!track) return;
+    if (pc.current !== conn || phaseRef.current !== 'active') { track.stop(); return; } // call ended meanwhile
+    screenTrack.current = track;
+    track.onended = () => void stopShare(); // stopped from the system bar / notification
+    try {
+      const tr = videoTransceiver(conn);
+      if (tr) {
+        await tr.sender.replaceTrack(track);
+        if (tr.direction === 'recvonly' || tr.direction === 'inactive') { tr.direction = 'sendrecv'; await renegotiate(conn); }
+      } else {
+        conn.addTrack(track, new rtc.MediaStream([track])); // voice call: add a video lane once
+        await renegotiate(conn);
+      }
+      setSharing(true);
+      setSpeaker(true);
+      signal({ type: 'screen', on: true });
+      toast('Sharing your screen', 'success');
+    } catch {
+      toast("Couldn't share your screen", 'error');
+      void stopShare();
+    }
   };
 
   // ═════════════ Group calls (mesh) ═════════════
@@ -458,7 +526,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     const onSignal = async ({ callId, data }: { callId: string; data: Signal }) => {
       if (callRef.current?.callId !== callId) return;
       if (data.type === 'camera') { setRemoteVideo(!!data.on); return; }
-      if (data.type === 'screen') { if (data.on) setRemoteVideo(true); return; }
+      if (data.type === 'screen') { setRemoteScreen(!!data.on); if (data.on) setRemoteVideo(true); return; }
       const conn = pc.current;
       if (!conn) return;
       if (data.type === 'offer' && data.sdp) {
@@ -717,6 +785,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
           onCamera={() => void toggleCamera()}
           onFlip={flipCamera}
           onSpeaker={() => setSpeaker(!speaker)}
+          sharing={sharing}
+          remoteScreen={remoteScreen && phase === 'active'}
+          onShare={phase === 'active' && rtc.canShareScreen ? () => void (sharing ? stopShare() : startShare()) : undefined}
           onHangUp={hangUp}
         />
       )}

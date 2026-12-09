@@ -1,5 +1,6 @@
 import { File } from 'expo-file-system';
 import { fetch as expoFetch } from 'expo/fetch';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { Platform } from 'react-native';
 import { API_URL, ApiError, freshAccessToken, post } from './api';
@@ -15,17 +16,56 @@ const guessMime = (a: ImagePickerAsset) => {
   return ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : 'image/jpeg';
 };
 
+/** Formats the server takes as-is. Anything else from the gallery (HEIC/HEIF, BMP…) is re-saved as JPEG. */
+const SERVER_IMAGES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
+/**
+ * Longest side kept for photos (like Facebook's 2048): sharp on any phone screen, but a fraction of a 12–50 MP
+ * original — uploads finish on a weak connection and everyone's feed loads faster.
+ */
+const MAX_SIDE = 2048;
+/** Photos above this size are re-compressed even when their dimensions are fine. */
+const MAX_PLAIN_BYTES = 1.5 * 1024 * 1024;
+
+/**
+ * Phone photos are often HEIC (refused by the server — the photo used to drop out of the post silently) and many
+ * megabytes. Before upload they're turned into a JPEG with the longest side ≤ 2048 px; small photos in a supported
+ * format go up as they are, and GIFs are never touched (they'd lose their animation).
+ */
+async function normalizeImage(asset: ImagePickerAsset): Promise<{ uri: string; mime: string; size?: number; name?: string }> {
+  const mime = guessMime(asset);
+  const big = Math.max(asset.width ?? 0, asset.height ?? 0) > MAX_SIDE;
+  const heavy = (asset.fileSize ?? 0) > MAX_PLAIN_BYTES;
+  if (Platform.OS === 'web' || asset.type === 'video' || mime === 'image/gif' || (SERVER_IMAGES.has(mime) && !big && !heavy)) {
+    return { uri: asset.uri, mime, size: asset.fileSize ?? undefined, name: asset.fileName ?? undefined };
+  }
+  const ctx = ImageManipulator.manipulate(asset.uri);
+  if (big) ctx.resize((asset.width ?? 0) >= (asset.height ?? 0) ? { width: MAX_SIDE } : { height: MAX_SIDE });
+  const img = await ctx.renderAsync();
+  const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.82 });
+  const base = (asset.fileName ?? 'photo').replace(/\.[^.]+$/, '');
+  return { uri: out.uri, mime: 'image/jpeg', name: `${base}.jpg` };
+}
+
+/** Over the size limit even after upload prep? Photos that get re-saved as JPEG are judged after conversion. */
+export function overLimit(asset: ImagePickerAsset, maxMb: number) {
+  if (!asset.fileSize || asset.fileSize <= maxMb * 1024 * 1024) return false;
+  if (asset.type === 'video' || Platform.OS === 'web') return true;
+  const mime = guessMime(asset);
+  return mime === 'image/gif'; // every other photo is shrunk before upload
+}
+
 /** presign → PUT the bytes straight to storage → confirm (same flow as the web app). */
 export async function uploadAsset(asset: ImagePickerAsset, purpose: Purpose = 'post'): Promise<UploadedMedia> {
-  const contentType = guessMime(asset);
-  return uploadUri(asset.uri, contentType, purpose, asset.fileName ?? undefined, asset.fileSize ?? undefined);
+  const f = await normalizeImage(asset);
+  return uploadUri(f.uri, f.mime, purpose, f.name, f.size);
 }
 
 /** Upload any local file (e.g. a voice recording) by URI. */
 export async function uploadUri(uri: string, contentType: string, purpose: Purpose, filename?: string, knownSize?: number): Promise<UploadedMedia> {
   // Web preview: URIs are blob:/data: URLs → send the Blob
   const body: Blob | File = Platform.OS === 'web' ? await (await fetch(uri)).blob() : new File(uri);
-  const size = knownSize ?? (body instanceof Blob ? body.size : (body as File).size) ?? 0;
+  // The real file size wins over the picker's (it can be stale or missing) — the server checks it against the bytes
+  const size = (body instanceof Blob ? body.size : (body as File).size) || knownSize || 0;
   const name = filename ?? `upload.${contentType.split('/')[1] ?? 'bin'}`;
   const p = await post<Presign>('/media/presign', { filename: name, contentType, size, purpose });
   const res = Platform.OS === 'web'

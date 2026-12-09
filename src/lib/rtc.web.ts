@@ -60,6 +60,9 @@ export const rtc: RtcApi = {
   PeerConnection: (ok ? window.RTCPeerConnection : null) as RtcApi['PeerConnection'],
   MediaStream: (ok ? window.MediaStream : null) as RtcApi['MediaStream'],
   getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c),
+  // Desktop browsers only — mobile browsers have no screen capture
+  canShareScreen: ok && typeof navigator.mediaDevices?.getDisplayMedia === 'function',
+  getDisplayMedia: () => navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }),
   Video,
   RemoteAudio,
   audioStart: (kind) => rtc.setSpeaker(kind === 'video'),

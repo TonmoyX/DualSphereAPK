@@ -12,7 +12,7 @@ import { errorMessage, get, patch, post as apiPost } from '@/lib/api';
 import { patchPost, prependPost } from '@/lib/cache';
 import { useTheme } from '@/lib/theme';
 import type { Community, Post, SharePolicy, Visibility } from '@/lib/types';
-import { uploadAsset } from '@/lib/upload';
+import { overLimit, uploadAsset } from '@/lib/upload';
 import { useAuth } from '@/providers/auth';
 import { useSettings } from '@/providers/settings';
 import { useToast } from '@/providers/toast';
@@ -66,7 +66,7 @@ function Composer({ editing, initialMode, autoPick, community }: { editing?: Pos
       const key = `${a.uri}-${Date.now()}-${Math.random()}`;
       const type = a.type === 'video' ? 'video' : 'image';
       const maxMb = type === 'video' ? limits.maxVideoMb : limits.maxImageMb;
-      if (a.fileSize && a.fileSize > maxMb * 1024 * 1024) { toast(`${type === 'video' ? 'Videos' : 'Photos'} can be up to ${maxMb} MB`, 'error'); continue; }
+      if (overLimit(a, maxMb)) { toast(`${type === 'video' ? 'Videos' : 'Photos'} can be up to ${maxMb} MB`, 'error'); continue; }
       setItems((all) => [...all, { key, uri: a.uri, type, uploading: true }]);
       uploadAsset(a, 'post')
         .then((m) => setItems((all) => all.map((x) => (x.key === key ? { ...x, id: m.id, uploading: false } : x))))

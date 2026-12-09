@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState } from 'react-native';
 import { ApiError, clearTokens, currentRefreshToken, get, hasSession, loadTokens, onBanned, onSessionEnded, post } from '@/lib/api';
 import { startCallService, stopCallService } from '@/lib/call-service';
+import { readJson, removeJson, writeJson } from '@/lib/disk';
 import { unregisterPush } from '@/lib/push';
 import { closeSocket, getSocket, reconnectSocket } from '@/lib/socket';
 import type { SelfUser } from '@/lib/types';
@@ -25,15 +26,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [suspended, setSuspended] = useState(false);
 
+  // The signed-in profile is also kept on the phone: with a weak or no connection the app opens straight to the feed
+  // (saved posts) instead of waiting on the server — or wrongly showing the sign-in screen.
+  useEffect(() => {
+    if (user) void writeJson('me', user);
+  }, [user]);
+
   const refetch = useCallback(async () => {
-    if (!hasSession()) { setUserState(null); return; }
+    if (!hasSession()) { setUserState(null); void removeJson('me'); return; }
     try {
       const r = await get<{ user: SelfUser }>('/auth/me');
       setUserState(r.user);
     } catch (e) {
       if (e instanceof ApiError && e.code === 'BANNED') setSuspended(true);
       // Server asleep / offline: keep whatever we had — never sign out for that
-      else if (e instanceof ApiError && e.status === 401) setUserState(null);
+      else if (e instanceof ApiError && e.status === 401) { setUserState(null); void removeJson('me'); }
     }
   }, []);
 
@@ -41,10 +48,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let alive = true;
     void (async () => {
       await loadTokens();
+      const saved = hasSession() ? await readJson<SelfUser>('me') : null;
+      if (saved && alive) {
+        // Open at once with the saved profile; the server check runs in the background
+        setUserState(saved);
+        setLoading(false);
+        void refetch();
+        return;
+      }
       await refetch();
       if (alive) setLoading(false);
     })();
-    const off = onSessionEnded(() => { void stopCallService(); setUserState(null); qc.clear(); closeSocket(); });
+    const off = onSessionEnded(() => { void stopCallService(); setUserState(null); void removeJson('me'); qc.clear(); closeSocket(); });
     const offBan = onBanned(() => setSuspended(true));
     return () => { alive = false; off(); offBan(); };
   }, [refetch, qc]);
@@ -87,6 +102,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await clearTokens();
     closeSocket();
     qc.clear();
+    void removeJson('me');
+    void removeJson('query-cache');
     setUserState(null);
     setSuspended(false);
   }, [qc]);

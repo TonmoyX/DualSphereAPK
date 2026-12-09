@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -6,9 +7,12 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { MaintenanceScreen } from '@/components/maintenance';
+import { OfflineBar } from '@/components/offline-bar';
 import { ForcedUpdateScreen, UpdatePrompt, useForcedUpdate } from '@/components/update-prompt';
 import { SuspendedScreen } from '@/components/suspended';
 import { ApiError } from '@/lib/api';
+import { startNetworkWatch } from '@/lib/network';
+import { diskPersister, PERSIST_BUSTER, PERSIST_MAX_AGE, shouldPersistQuery } from '@/lib/query-persist';
 import { useTheme } from '@/lib/theme';
 import { AuthProvider, useAuth } from '@/providers/auth';
 import { CallProvider } from '@/providers/calls';
@@ -18,6 +22,7 @@ import { useDmRealtime } from '@/hooks/use-dm';
 import { ToastProvider } from '@/providers/toast';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+startNetworkWatch();
 
 export default function RootLayout() {
   const [qc] = useState(
@@ -26,14 +31,25 @@ export default function RootLayout() {
         defaultOptions: {
           queries: {
             staleTime: 30_000,
-            retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2,
+            // Kept in memory a while after leaving a screen: going back shows it at once instead of reloading
+            gcTime: 30 * 60_000,
+            // Try even when the phone *thinks* it's offline (that guess is often wrong on weak signal), then pause
+            // and refetch by itself once the connection is back
+            networkMode: 'offlineFirst',
+            retry: (n, e) => !(e instanceof ApiError && ((e.status >= 400 && e.status < 500) || e.code === 'OFFLINE')) && n < 2,
+            retryDelay: (n) => Math.min(1000 * 2 ** n, 8000),
           },
+          // A post / like / message fails with a clear "you're offline" right away instead of spinning forever
+          mutations: { networkMode: 'always' },
         },
       }),
   );
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={qc}>
+      <PersistQueryClientProvider
+        client={qc}
+        persistOptions={{ persister: diskPersister, maxAge: PERSIST_MAX_AGE, buster: PERSIST_BUSTER, dehydrateOptions: { shouldDehydrateQuery: shouldPersistQuery } }}
+      >
         <AuthProvider>
           <ToastProvider>
             <CallProvider>
@@ -43,7 +59,7 @@ export default function RootLayout() {
             </CallProvider>
           </ToastProvider>
         </AuthProvider>
-      </QueryClientProvider>
+      </PersistQueryClientProvider>
     </SafeAreaProvider>
   );
 }
@@ -97,6 +113,7 @@ function Root() {
         </Stack.Protected>
       </Stack>
       <UpdatePrompt />
+      <OfflineBar />
     </>
   );
 }

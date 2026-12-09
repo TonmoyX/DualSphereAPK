@@ -10,6 +10,10 @@ export interface RtcApi {
   PeerConnection: { new (config: RTCConfiguration): RTCPeerConnection };
   MediaStream: { new (tracks?: MediaStreamTrack[]): MediaStream };
   getUserMedia: (c: MediaStreamConstraints) => Promise<MediaStream>;
+  /** Can this build share its screen in a call (Android app with screen capture support, desktop browsers). */
+  canShareScreen: boolean;
+  /** Ask to capture the screen (system prompt). Resolves with a stream holding one video track. */
+  getDisplayMedia: () => Promise<MediaStream>;
   Video: ComponentType<VideoProps & { style?: StyleProp<ViewStyle> }>;
   RemoteAudio: ComponentType<{ stream: MediaStream | null; volume?: number }>;
   audioStart: (kind: 'audio' | 'video') => void;

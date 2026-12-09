@@ -12,7 +12,7 @@ import { errorMessage, get, post, SITE_URL } from '@/lib/api';
 import { prependPost } from '@/lib/cache';
 import { useTheme } from '@/lib/theme';
 import type { Community, FriendCard, Post, PostTag, SharePolicy, Visibility } from '@/lib/types';
-import { uploadAsset } from '@/lib/upload';
+import { overLimit, uploadAsset } from '@/lib/upload';
 import { useAuth } from '@/providers/auth';
 import { useSettings } from '@/providers/settings';
 import { useToast } from '@/providers/toast';
@@ -139,7 +139,7 @@ export function PostComposer({ defaultMode = 'identity', community, onPosted }: 
       const isVideo = a.type === 'video';
       if (isVideo && !features.videoUploadsEnabled) { toast('Video uploads are disabled', 'error'); continue; }
       const maxMb = isVideo ? limits.maxVideoMb : limits.maxImageMb;
-      if (a.fileSize && a.fileSize > maxMb * 1024 * 1024) { toast(`${a.fileName ?? 'File'} exceeds ${maxMb} MB`, 'error'); continue; }
+      if (overLimit(a, maxMb)) { toast(`${a.fileName ?? 'File'} exceeds ${maxMb} MB`, 'error'); continue; }
       const key = `${a.uri}-${files.length}-${a.fileSize ?? 0}-${a.assetId ?? ''}`;
       setFiles((f) => [...f, { key, uri: a.uri, type: isVideo ? 'video' : 'image' }]);
       uploadAsset(a, 'post')

@@ -19,6 +19,8 @@ declare class CallNotifyModule extends NativeModule<{ onCallAction: (a: CallActi
   /** The tap that launched the app (cold start), once. */
   takePendingAction(): CallAction | null;
   isLocked(): boolean;
+  /** Lets react-native-webrtc start its screen-capture foreground service. False when that isn't possible. Older builds lack it. */
+  enableScreenShare?(): boolean;
   setShowOverLockScreen(on: boolean): Promise<void>;
   canUseFullScreenIntent(): boolean;
   openFullScreenIntentSettings(): void;

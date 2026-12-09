@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Bell, Clapperboard, Home, Users, UsersRound } from 'lucide-react-native';
+import { Bell, CircleUserRound, Clapperboard, Home, Users, UsersRound } from 'lucide-react-native';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { get } from '@/lib/api';
@@ -61,10 +61,14 @@ export function BottomNav({ active, onTab, collapsible = true, blurTarget }: {
               <View style={[styles.pill, on && { backgroundColor: c.primary + '33', borderColor: c.primary + '66' }]}>
                 {Icon ? (
                   <Icon size={25} color={iconColor} strokeWidth={on ? 2.5 : 2} />
-                ) : (
-                  <View style={{ borderRadius: 16, borderWidth: 2, borderColor: on ? c.primary : 'transparent' }}>
-                    <Avatar uri={user?.avatarUrl} name={user?.displayName ?? '?'} size={28} />
+                ) : user?.avatarUrl ? (
+                  // their photo, the same size as the other icons (a thin ring in the icon colour)
+                  <View style={{ borderRadius: 14, borderWidth: on ? 2 : 1.5, borderColor: iconColor }}>
+                    <Avatar uri={user.avatarUrl} name={user.displayName ?? '?'} size={24} />
                   </View>
+                ) : (
+                  // no photo → an outline profile icon like the rest (not an initials bubble)
+                  <CircleUserRound size={25} color={iconColor} strokeWidth={on ? 2.5 : 2} />
                 )}
                 <CountBadge n={badges[name]} />
               </View>

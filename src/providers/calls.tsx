@@ -603,7 +603,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       void dismissCallNotifications(ringingId);
       if (ringingId && CallNotify) {
         CallNotify.cancelIncomingCall(ringingId);
-        if (!inAppRing.current) startInAppRing();
+        // a moment later — opened by Accept on the call screen, it's being picked up already (no ring blip)
+        setTimeout(() => {
+          if (phaseRef.current === 'incoming' && callRef.current?.callId === ringingId && !inAppRing.current) startInAppRing();
+        }, 500);
       }
     });
     return () => sub.remove();

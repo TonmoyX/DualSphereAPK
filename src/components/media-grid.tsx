@@ -6,8 +6,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Media } from '@/lib/types';
 import { FeedVideo, mediaBox } from './video';
 
+/** Photo sizes seen so far: scrolling back to a post keeps its box shape straight away (no jump, no re-measure). */
+const imageSizes = new Map<string, { width: number; height: number }>();
+/** Width of a feed card's media, once measured — later cards start at the right size (no second layout pass). */
+let cardWidth = 0;
+
 function SingleImage({ uri, width, onPress }: { uri: string; width: number; onPress: () => void }) {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
+  const [size, setSize] = useState<{ width: number; height: number } | null>(() => imageSizes.get(uri) ?? null);
   const box = mediaBox(width, size ?? { width: 1, height: 1 });
   return (
     <Pressable onPress={onPress} style={{ width, height: box.height, backgroundColor: '#111' }}>
@@ -15,8 +20,14 @@ function SingleImage({ uri, width, onPress }: { uri: string; width: number; onPr
         source={{ uri }}
         style={{ flex: 1 }}
         contentFit={box.clamped ? 'cover' : 'contain'}
-        transition={150}
-        onLoad={(e) => setSize({ width: e.source.width, height: e.source.height })}
+        cachePolicy="memory-disk"
+        recyclingKey={uri}
+        transition={size ? 0 : 150}
+        onLoad={(e) => {
+          const next = { width: e.source.width, height: e.source.height };
+          imageSizes.set(uri, next);
+          if (!size || size.width !== next.width || size.height !== next.height) setSize(next);
+        }}
       />
     </Pressable>
   );
@@ -26,7 +37,7 @@ function SingleImage({ uri, width, onPress }: { uri: string; width: number; onPr
 export function MediaGrid({ media }: { media: Media[] }) {
   const [viewer, setViewer] = useState<number | null>(null);
   // Real width of the card (feed cards are inset from the screen edges); screen width until measured
-  const [measured, setMeasured] = useState(0);
+  const [measured, setMeasured] = useState(cardWidth);
   if (!media.length) return null;
   const n = media.length;
   const W = measured || Dimensions.get('window').width;
@@ -39,7 +50,7 @@ export function MediaGrid({ media }: { media: Media[] }) {
         <FeedVideo uri={m.url} style={{ width: w, height: h }} feedAutoplay={media.find((x) => x.type === 'video') === m} />
       ) : (
         <Pressable onPress={() => setViewer(Math.max(0, images.indexOf(m)))} style={{ flex: 1 }}>
-          <Image source={{ uri: m.url }} style={{ flex: 1 }} contentFit={n === 1 ? 'contain' : 'cover'} transition={150} />
+          <Image source={{ uri: m.url }} style={{ flex: 1 }} contentFit={n === 1 ? 'contain' : 'cover'} cachePolicy="memory-disk" recyclingKey={m.url} transition={150} />
         </Pressable>
       )}
       {i === 3 && n > 4 && (
@@ -72,7 +83,7 @@ export function MediaGrid({ media }: { media: Media[] }) {
 
   return (
     <>
-      <View onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== measured) setMeasured(w); }}>{body}</View>
+      <View onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== measured) { cardWidth = w; setMeasured(w); } }}>{body}</View>
       <ImageViewer images={images} index={viewer} onClose={() => setViewer(null)} />
     </>
   );

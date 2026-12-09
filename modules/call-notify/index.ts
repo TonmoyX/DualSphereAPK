@@ -9,8 +9,11 @@ export interface CallAction {
 }
 
 declare class CallNotifyModule extends NativeModule<{ onCallAction: (a: CallAction) => void }> {
-  /** Ring: heads-up call notification (screen on) or full-screen call screen over the lock screen (screen off / locked). */
-  showIncomingCall(callId: string, conversationId: string, kind: string, name: string, sound: boolean, vibrate: boolean): void;
+  /**
+   * Ring: heads-up call notification with Decline / Answer (screen on), or the incoming call screen over the lock
+   * screen (screen off / locked) — a small native screen, not the app; only Accept opens the app.
+   */
+  showIncomingCall(callId: string, conversationId: string, kind: string, name: string, avatarUrl: string, sound: boolean, vibrate: boolean): void;
   cancelIncomingCall(callId: string): void;
   cancelAll(): void;
   /** The tap that launched the app (cold start), once. */

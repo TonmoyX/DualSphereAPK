@@ -11,7 +11,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 export function Avatar({ uri, name, size = 40, style }: { uri?: string | null; name: string; size?: number; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
   const base = { width: size, height: size, borderRadius: size / 2 };
-  if (uri) return <Image source={{ uri }} style={[base, style as object]} contentFit="cover" transition={150} />;
+  if (uri) return <Image source={{ uri }} style={[base, style as object]} contentFit="cover" cachePolicy="memory-disk" recyclingKey={uri} transition={150} />;
   return (
     <View style={[base, { backgroundColor: c.identity + '26', alignItems: 'center', justifyContent: 'center' }, style]}>
       <Text style={{ color: c.identity, fontWeight: '500', fontSize: size >= 96 ? size * 0.28 : size * 0.35 }}>{initials(name)}</Text>

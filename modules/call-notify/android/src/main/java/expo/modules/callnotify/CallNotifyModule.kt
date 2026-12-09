@@ -28,8 +28,8 @@ class CallNotifyModule : Module() {
       CallNotifier.handleIntent(context, appContext.currentActivity, intent, deliver = true)
     }
 
-    Function("showIncomingCall") { callId: String, conversationId: String, kind: String, name: String, sound: Boolean, vibrate: Boolean ->
-      CallNotifier.show(context, callId, conversationId, kind, name, sound, vibrate)
+    Function("showIncomingCall") { callId: String, conversationId: String, kind: String, name: String, avatarUrl: String, sound: Boolean, vibrate: Boolean ->
+      CallNotifier.show(context, callId, conversationId, kind, name, avatarUrl, sound, vibrate)
     }
 
     Function("cancelIncomingCall") { callId: String ->

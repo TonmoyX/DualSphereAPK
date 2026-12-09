@@ -2,13 +2,13 @@ import { useRouter } from 'expo-router';
 import { MailWarning, UsersRound } from 'lucide-react-native';
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { Animated, FlatList, Pressable, Text, View } from 'react-native';
 import { FeedModeSwitch } from '@/components/feed-mode-switch';
 import { GlassScreen } from '@/components/glass';
 import { PostComposer } from '@/components/post-composer';
 import { PostList } from '@/components/post-list';
 import { StoriesBar } from '@/components/stories';
-import { TopBar } from '@/components/top-bar';
+import { TOP_BAR_H, TopBar, useTopBarSpace } from '@/components/top-bar';
 import { Card, Empty } from '@/components/ui';
 import { errorMessage, post } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
@@ -28,6 +28,7 @@ export default function Home() {
   const qc = useQueryClient();
   const listRef = useRef<FlatList<Post>>(null);
   const pick = (m: FeedMode) => { setMode(m); show(); };
+  const topSpace = useTopBarSpace();
 
   // Logo / Home tapped again → scroll to the top and reload the newest posts (Facebook-style)
   useEffect(() => onHomeTop(() => {
@@ -41,7 +42,7 @@ export default function Home() {
   }), [mode, qc, show]);
 
   const header = (
-    <View style={{ gap: 10, paddingTop: SWITCH_SPACE, paddingBottom: 10 }}>
+    <View style={{ gap: 10, paddingTop: topSpace + SWITCH_SPACE, paddingBottom: 10 }}>
       <VerifyBanner />
       {mode === 'communities' ? (
         <Card style={{ marginHorizontal: 10, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -61,13 +62,16 @@ export default function Home() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      <TopBar collapsible />
-      {/* Feed switch floats over the posts (glass, they scroll under it) and stays pinned while the bars slide away */}
+      {/* Feed switch floats over the posts (glass, they scroll under it) just below the top bar, and moves up with it
+          when the bars slide away (native driver — nothing re-lays out while scrolling) */}
       <GlassScreen
         overlay={(target) => (
-          <View pointerEvents="box-none" style={{ position: 'absolute', top: 3, left: 10, right: 10 }}>
+          <Animated.View
+            pointerEvents="box-none"
+            style={{ position: 'absolute', top: topSpace + 3, left: 10, right: 10, transform: [{ translateY: chrome.anim.interpolate({ inputRange: [0, 1], outputRange: [0, -(TOP_BAR_H + 1)] }) }] }}
+          >
             <FeedModeSwitch mode={mode} onChange={pick} blurTarget={target} />
-          </View>
+          </Animated.View>
         )}
       >
       <PostList
@@ -79,6 +83,7 @@ export default function Home() {
         live
         onScroll={chrome.onScrollY}
         listRef={listRef}
+        topInset={topSpace + SWITCH_SPACE}
         empty={mode === 'communities' ? (
           <Empty icon={<UsersRound size={32} color={c.mutedFg} />} title="Nothing from your communities yet">
             <Text onPress={() => router.push('/communities')} style={{ color: c.primary }}>Find communities to join</Text>
@@ -86,6 +91,7 @@ export default function Home() {
         ) : undefined}
       />
       </GlassScreen>
+      <TopBar collapsible />
     </View>
   );
 }

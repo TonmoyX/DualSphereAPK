@@ -20,7 +20,7 @@ import { ImageViewer } from '@/components/media-grid';
 import { ReportSheet } from '@/components/post-card';
 import { PostComposer } from '@/components/post-composer';
 import { PostList } from '@/components/post-list';
-import { TopBar } from '@/components/top-bar';
+import { TopBar, useTopBarSpace } from '@/components/top-bar';
 import { Avatar, Button, Empty, RoleBadge, Sheet, SheetItem, Spinner, Verified } from '@/components/ui';
 import { del, errorMessage, get, post, put, SITE_URL } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
@@ -47,6 +47,7 @@ export default function ProfilePage() {
   const qc = useQueryClient();
   const toast = useToast();
   const { show, onScrollY } = useChrome();
+  const topSpace = useTopBarSpace(); // the top bar floats over the page
   const [tab, setTab] = useState<Tab>('posts');
   const [menu, setMenu] = useState(false);
   const [photoMenu, setPhotoMenu] = useState<PhotoKind | null>(null);
@@ -145,19 +146,19 @@ export default function ProfilePage() {
   const shell = (body: ReactNode) => (
     <FloatingNavArea>
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <TopBar collapsible />
-        {/* The page scrolls under the floating glass tab bar (blurred behind it) */}
+        {/* The page scrolls under the floating top bar and the floating glass tab bar (blurred behind it) */}
         <GlassScreen register={false} overlay={(target) => <BottomNav onTab={goTab} blurTarget={target} />}>{body}</GlassScreen>
+        <TopBar collapsible />
       </View>
     </FloatingNavArea>
   );
-  if (q.isLoading) return shell(<Spinner size="large" style={{ marginTop: 60 }} />);
-  if (!u) return shell(<Empty title="User not found">{q.error ? errorMessage(q.error) : "This account doesn't exist or has been suspended."}</Empty>);
+  if (q.isLoading) return shell(<Spinner size="large" style={{ marginTop: topSpace + 60 }} />);
+  if (!u) return shell(<View style={{ paddingTop: topSpace }}><Empty title="User not found">{q.error ? errorMessage(q.error) : "This account doesn't exist or has been suspended."}</Empty></View>);
 
   const tabs: Tab[] = ['posts', 'friends', 'photos', 'reels', ...(isMe ? (['anonymous'] as const) : [])];
 
   const card = (
-    <View style={{ paddingHorizontal: 10, paddingTop: 12, paddingBottom: 16 }}>
+    <View style={{ paddingHorizontal: 10, paddingTop: topSpace + 12, paddingBottom: 16 }}>
       <View style={{ borderRadius: 16, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, overflow: 'hidden' }}>
         {/* Cover */}
         <View>
@@ -326,6 +327,7 @@ export default function ProfilePage() {
         path={`/users/${u.username}/posts`}
         trackSeen={!isMe}
         onScroll={onScrollY}
+        topInset={topSpace}
         header={
           <View>
             {card}
@@ -348,6 +350,7 @@ export default function ProfilePage() {
         queryKey={['my-anonymous']}
         path="/feed/my-anonymous"
         onScroll={onScrollY}
+        topInset={topSpace}
         header={
           <View>
             {card}

@@ -14,8 +14,10 @@ import { PostCard } from './post-card';
 import { Button, Empty, Spinner } from './ui';
 
 /** Infinite list of posts (feed, profile, saved, community). `path` may already contain a query string. */
-export function PostList({ queryKey, path, header, empty, trackSeen, live, onScroll, listRef }: {
+export function PostList({ queryKey, path, header, empty, trackSeen, live, onScroll, listRef, topInset = 0 }: {
   queryKey: unknown[]; path: string; header?: ReactElement; empty?: ReactElement; trackSeen?: boolean; live?: boolean;
+  /** Height of bars floating over the top of the list — the pull-to-refresh spinner appears below them */
+  topInset?: number;
   onScroll?: (y: number, contentH?: number, viewH?: number) => void; listRef?: RefObject<FlatList<Post> | null>;
 }) {
   const navSpace = useNavSpace();
@@ -104,7 +106,7 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
       ListHeaderComponent={header}
       onEndReachedThreshold={0.6}
       onEndReached={() => q.hasNextPage && !q.isFetchingNextPage && void q.fetchNextPage()}
-      refreshControl={<RefreshControl refreshing={q.isRefetching && !q.isFetchingNextPage} onRefresh={() => void q.refetch()} tintColor={c.primary} colors={[c.primary]} />}
+      refreshControl={<RefreshControl refreshing={q.isRefetching && !q.isFetchingNextPage} onRefresh={() => void q.refetch()} tintColor={c.primary} colors={[c.primary]} progressViewOffset={topInset} />}
       viewabilityConfigCallbackPairs={viewPairs}
       onScroll={onScroll ? (e) => onScroll(e.nativeEvent.contentOffset.y, e.nativeEvent.contentSize.height, e.nativeEvent.layoutMeasurement.height) : undefined}
       scrollEventThrottle={16}

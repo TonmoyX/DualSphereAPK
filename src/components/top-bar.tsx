@@ -25,7 +25,21 @@ export function useDmUnread() {
   return (data?.primary ?? 0) + (data?.requests ?? 0);
 }
 
-/** Phone top bar from the web app: logo (→ Home) · search · messages. `collapsible`: slides away on scroll down. */
+export const TOP_BAR_H = 56;
+/**
+ * Room a page needs above its content for a collapsible top bar (it floats over the page): status bar + bar.
+ * Give it to the list's first item / content padding so nothing starts hidden underneath.
+ */
+export function useTopBarSpace() {
+  const insets = useSafeAreaInsets();
+  return insets.top + TOP_BAR_H + StyleSheet.hairlineWidth;
+}
+
+/**
+ * Phone top bar from the web app: logo (→ Home) · search · messages. `collapsible`: floats over the page (which
+ * leaves room with useTopBarSpace) and slides up out of the way on scroll down — moved on the native driver, so the
+ * page never re-lays out while scrolling.
+ */
 export function TopBar({ active, collapsible }: { active?: 'messages' | 'search'; collapsible?: boolean } = {}) {
   const { c } = useTheme();
   const router = useRouter();
@@ -49,13 +63,25 @@ export function TopBar({ active, collapsible }: { active?: 'messages' | 'search'
       </IconBtn>
     </View>
   );
+  if (collapsible) {
+    return (
+      <View pointerEvents="box-none" style={styles.float}>
+        <Animated.View
+          style={[styles.bar, {
+            paddingTop: insets.top, backgroundColor: c.glass, borderColor: c.border,
+            transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [0, -(TOP_BAR_H + 1)] }) }],
+          }]}
+        >
+          <Animated.View style={{ opacity: anim.interpolate({ inputRange: [0, 0.7], outputRange: [1, 0], extrapolate: 'clamp' }) }}>{row}</Animated.View>
+        </Animated.View>
+        {/* the status bar strip stays put; the bar slides up underneath it */}
+        <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top, backgroundColor: c.glass }} />
+      </View>
+    );
+  }
   return (
     <View style={[styles.bar, { paddingTop: insets.top, backgroundColor: c.glass, borderColor: c.border }]}>
-      {collapsible ? (
-        <Animated.View style={{ overflow: 'hidden', height: anim.interpolate({ inputRange: [0, 1], outputRange: [56, 0] }), opacity: anim.interpolate({ inputRange: [0, 0.7], outputRange: [1, 0], extrapolate: 'clamp' }) }}>
-          {row}
-        </Animated.View>
-      ) : row}
+      {row}
     </View>
   );
 }
@@ -87,6 +113,7 @@ export function IconBtn({ children, onPress, label, active }: { children: ReactN
 
 const styles = StyleSheet.create({
   bar: { borderBottomWidth: StyleSheet.hairlineWidth, zIndex: 10 },
-  row: { height: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 2 },
+  float: { position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20, elevation: 20 },
+  row: { height: TOP_BAR_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 2 },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

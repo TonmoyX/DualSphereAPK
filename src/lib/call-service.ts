@@ -30,7 +30,7 @@ interface IncomingCall {
   callId: string;
   conversationId: string;
   kind: 'audio' | 'video';
-  from: { displayName?: string };
+  from: { displayName?: string; avatarUrl?: string | null };
 }
 
 const ringing = new Map<string, { title: string; kind: 'audio' | 'video'; notificationId: string }>();
@@ -41,7 +41,7 @@ async function onIncoming(p: IncomingCall) {
   const { callSound, callVibrate } = getChatPrefs(); // Chat settings → Calls
   if (CallNotify) {
     try {
-      CallNotify.showIncomingCall(p.callId, p.conversationId, p.kind, title, callSound, callVibrate);
+      CallNotify.showIncomingCall(p.callId, p.conversationId, p.kind, title, p.from?.avatarUrl ?? '', callSound, callVibrate);
       ringing.set(p.callId, { title, kind: p.kind, notificationId: '' });
     } catch {
       // notifications blocked

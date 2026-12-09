@@ -19,7 +19,8 @@ import androidx.core.app.Person
  * Incoming-call notification, the way phone apps ring:
  *  - screen on (home screen / another app): a heads-up call notification with Decline / Answer that stays until
  *    the call is answered, declined or stops ringing;
- *  - screen off or locked: the full-screen intent wakes the screen and opens the app over the lock screen.
+ *  - screen off or locked: the full-screen intent wakes the screen with the incoming call screen
+ *    (IncomingCallActivity — not the app) over the lock screen; only Accept opens the app.
  * Taps come back as "actions" (accept / decline / open) — delivered to JS as an event, or kept until JS asks.
  */
 object CallNotifier {
@@ -27,6 +28,8 @@ object CallNotifier {
   const val EXTRA_CALL_ID = "ds_call_id"
   const val EXTRA_CONVERSATION_ID = "ds_call_conversation"
   const val EXTRA_KIND = "ds_call_kind"
+  const val EXTRA_NAME = "ds_call_name"
+  const val EXTRA_AVATAR = "ds_call_avatar"
   private const val TAG = "ds_incoming_call"
 
   /** Set while JS listens for actions. */
@@ -86,10 +89,23 @@ object CallNotifier {
     return PendingIntent.getActivity(ctx, request, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
   }
 
-  fun show(ctx: Context, callId: String, conversationId: String, kind: String, name: String, sound: Boolean, vibrate: Boolean) {
+  /** The incoming call screen (not the app): shown full screen when the phone is off / locked, or on a tap. */
+  private fun callScreenIntent(ctx: Context, callId: String, conversationId: String, kind: String, name: String, avatarUrl: String, request: Int): PendingIntent {
+    val i = Intent(ctx, IncomingCallActivity::class.java).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+      putExtra(EXTRA_CALL_ID, callId)
+      putExtra(EXTRA_CONVERSATION_ID, conversationId)
+      putExtra(EXTRA_KIND, kind)
+      putExtra(EXTRA_NAME, name)
+      putExtra(EXTRA_AVATAR, avatarUrl)
+    }
+    return PendingIntent.getActivity(ctx, request, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+  }
+
+  fun show(ctx: Context, callId: String, conversationId: String, kind: String, name: String, avatarUrl: String, sound: Boolean, vibrate: Boolean) {
     val channel = ensureChannel(ctx, sound, vibrate)
     val id = notificationId(callId)
-    val open = activityIntent(ctx, "open", callId, conversationId, kind, id) ?: return
+    val open = callScreenIntent(ctx, callId, conversationId, kind, name, avatarUrl, id)
     val answer = activityIntent(ctx, "accept", callId, conversationId, kind, id + 1) ?: return
     val decline = PendingIntent.getBroadcast(
       ctx, id + 2,
@@ -129,9 +145,11 @@ object CallNotifier {
 
   fun cancel(ctx: Context, callId: String) {
     ctx.getSystemService(NotificationManager::class.java)?.cancel(TAG, notificationId(callId))
+    IncomingCallActivity.finishFor(callId)
   }
 
   fun cancelAll(ctx: Context) {
+    IncomingCallActivity.finishFor(null)
     val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
       nm.activeNotifications.filter { it.tag == TAG }.forEach { nm.cancel(TAG, it.id) }

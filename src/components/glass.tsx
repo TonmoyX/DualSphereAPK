@@ -77,7 +77,7 @@ export function Glass({ children, target, radius = 999, style, contentStyle, dar
         <BlurView
           intensity={80}
           tint={isDark ? 'dark' : 'default'}
-          blurMethod={liveTarget ? 'dimezisBlurView' : 'none'}
+          blurMethod={liveTarget ? 'dimezisBlurViewSdk31Plus' : 'none'}
           blurTarget={liveTarget ?? undefined}
           style={StyleSheet.absoluteFill}
         />

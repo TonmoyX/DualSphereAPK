@@ -1,11 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated } from 'react-native';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Animated, Platform } from 'react-native';
 
 /**
  * Mobile app-style bars (same as the web's useHideOnScroll): the top bar and bottom tab bar slide away
  * while scrolling DOWN and come back on scroll UP or near the top. Small jitters are ignored.
+ *
+ * Smoothness: the bars float over the page and only move (translate / fade) on the native driver — the list's
+ * size never changes, nothing re-lays out, and hiding / showing them re-renders nothing (no React state).
  */
-interface Ctx { hidden: boolean; anim: Animated.Value; onScrollY: (y: number, contentH?: number, viewH?: number) => void; show: () => void }
+interface Ctx { anim: Animated.Value; onScrollY: (y: number, contentH?: number, viewH?: number) => void; show: () => void }
 const ChromeCtx = createContext<Ctx | null>(null);
 
 // Hiding the bars makes the list ~110px taller. On short pages that shrinks the scroll range, the list snaps back,
@@ -14,23 +17,17 @@ const MIN_EXTRA = 320;
 const SETTLE_MS = 350; // ignore scroll changes caused by the bars' own slide animation
 
 export function ChromeProvider({ children }: { children: ReactNode }) {
-  const [hidden, setHidden] = useState(false);
   const [anim] = useState(() => new Animated.Value(0));
   const last = useRef(0);
   const settleUntil = useRef(0);
   const hiddenRef = useRef(false);
 
-  useEffect(() => {
-    hiddenRef.current = hidden;
-    Animated.timing(anim, { toValue: hidden ? 1 : 0, duration: 250, useNativeDriver: false }).start();
-  }, [hidden, anim]);
-
   const set = useCallback((h: boolean) => {
     if (h === hiddenRef.current) return;
     hiddenRef.current = h;
     settleUntil.current = Date.now() + SETTLE_MS;
-    setHidden(h);
-  }, []);
+    Animated.timing(anim, { toValue: h ? 1 : 0, duration: 220, useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [anim]);
 
   const onScrollY = useCallback((raw: number, contentH?: number, viewH?: number) => {
     const y = Math.max(raw, 0);
@@ -51,8 +48,9 @@ export function ChromeProvider({ children }: { children: ReactNode }) {
   }, [set]);
   const show = useCallback(() => { last.current = 0; set(false); }, [set]);
 
-  return <ChromeCtx.Provider value={{ hidden, anim, onScrollY, show }}>{children}</ChromeCtx.Provider>;
+  const value = useMemo(() => ({ anim, onScrollY, show }), [anim, onScrollY, show]);
+  return <ChromeCtx.Provider value={value}>{children}</ChromeCtx.Provider>;
 }
 
-const fallback: Ctx = { hidden: false, anim: new Animated.Value(0), onScrollY: () => {}, show: () => {} };
+const fallback: Ctx = { anim: new Animated.Value(0), onScrollY: () => {}, show: () => {} };
 export const useChrome = () => useContext(ChromeCtx) ?? fallback;

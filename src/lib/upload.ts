@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 import { fetch as expoFetch } from 'expo/fetch';
 import type { ImagePickerAsset } from 'expo-image-picker';
 import { Platform } from 'react-native';
-import { post } from './api';
+import { API_URL, ApiError, freshAccessToken, post } from './api';
 
 export type Purpose = 'post' | 'avatar' | 'cover' | 'message' | 'story' | 'community' | 'ad' | 'group';
 export interface UploadedMedia { id: string; url: string; kind: 'image' | 'video' | 'audio'; mime: string }
@@ -39,4 +39,26 @@ export async function uploadUri(uri: string, contentType: string, purpose: Purpo
   }
   const { media } = await post<{ media: UploadedMedia }>(`/media/${p.mediaId}/complete`);
   return media;
+}
+
+/**
+ * Verification ID photo (passport / national ID): POSTed as the raw body to our API — never to the public media
+ * bucket. The server stores it encrypted; only the review team can open it. Returns the document id.
+ */
+export async function uploadVerificationDoc(asset: ImagePickerAsset): Promise<string> {
+  const contentType = guessMime(asset);
+  const token = await freshAccessToken();
+  const headers = { 'Content-Type': contentType, 'X-Client': 'mobile', ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  const url = `${API_URL}/api/v1/account/verification/documents`;
+  let res;
+  try {
+    res = Platform.OS === 'web'
+      ? await fetch(url, { method: 'POST', headers, body: await (await fetch(asset.uri)).blob() })
+      : await expoFetch(url, { method: 'POST', headers, body: new File(asset.uri) });
+  } catch {
+    throw new ApiError(0, 'NETWORK', "Can't reach DualSphere — check your connection");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'HTTP_ERROR', data?.error?.message ?? `Upload failed (${res.status})`);
+  return data.id as string;
 }

@@ -104,7 +104,8 @@ function VerifyBanner() {
   const { features } = useSettings();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  if (!user || (user.emailVerified ?? user.isVerified)) return null; // older API: isVerified was the email flag
+  // Only while the admin requires verified emails (older API: isVerified was the email flag)
+  if (!features.requireEmailVerification || !user || (user.emailVerified ?? user.isVerified)) return null;
   const resend = () => {
     setBusy(true);
     post<{ sent: boolean; alreadyVerified: boolean; to?: string }>('/auth/resend-verification')
@@ -118,7 +119,7 @@ function VerifyBanner() {
   return (
     <View style={{ marginHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1, borderColor: c.warning + '40', backgroundColor: c.warning + '1a', paddingHorizontal: 14, paddingVertical: 10 }}>
       <MailWarning size={16} color={c.warning} />
-      <Text style={{ flex: 1, color: c.warning, fontSize: 13 }}>Verify your email{features.requireEmailVerification ? ' to start posting' : ''}. Check your inbox (and Spam).</Text>
+      <Text style={{ flex: 1, color: c.warning, fontSize: 13 }}>Verify your email to start posting. Check your inbox (and Spam).</Text>
       <Text onPress={busy ? undefined : resend} style={{ color: c.warning, fontWeight: '700' }}>{busy ? 'Sending…' : 'Resend'}</Text>
       <Text onPress={() => void refetch()} style={{ color: c.warning, fontWeight: '700' }}>Done?</Text>
     </View>

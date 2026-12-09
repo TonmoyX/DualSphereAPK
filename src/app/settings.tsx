@@ -24,6 +24,7 @@ const VIS: { v: FriendsVisibility; label: string }[] = [
 export default function Settings() {
   const { c } = useTheme();
   const { user, setUser } = useAuth();
+  const { features } = useSettings();
   const toast = useToast();
   const qc = useQueryClient();
   const router = useRouter();
@@ -98,7 +99,7 @@ export default function Settings() {
         <Card style={{ overflow: 'hidden' }}>
           <View style={{ padding: 16 }}>
             <Text style={{ color: c.mutedFg, fontSize: 12 }}>Email</Text>
-            <Text style={{ color: c.foreground, fontSize: 15, marginTop: 2 }}>{user.email}{(user.emailVerified ?? user.isVerified) ? '' : ' (not verified)'}</Text>
+            <Text style={{ color: c.foreground, fontSize: 15, marginTop: 2 }}>{user.email}{!features.requireEmailVerification || (user.emailVerified ?? user.isVerified) ? '' : ' (not verified)'}</Text>
           </View>
           <Divider />
           {link('Password, two-factor & sessions', '/settings')}

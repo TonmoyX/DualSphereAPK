@@ -415,14 +415,18 @@ export interface VerificationRequest {
   category: VerificationCategory;
   reason: string;
   links: string[];
+  documentType: VerificationDocumentType | null;
   status: 'pending' | 'approved' | 'rejected';
   adminNote: string | null;
   createdAt: string;
   reviewedAt: string | null;
 }
+export type VerificationDocumentType = 'passport' | 'national_id';
 export interface VerificationStatus {
   isVerified: boolean;
   emailVerified: boolean;
+  /** false when the admin has turned off "Require verified email" */
+  emailRequired?: boolean;
   request: VerificationRequest | null;
   canApply: boolean;
   nextApplyAt: string | null;

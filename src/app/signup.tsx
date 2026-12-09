@@ -8,6 +8,7 @@ import { ApiError, errorMessage, post, SITE_URL } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
 import type { SelfUser } from '@/lib/types';
 import { useAuth } from '@/providers/auth';
+import { useSettings } from '@/providers/settings';
 
 const GENDERS = [
   { v: 'female', label: 'Female' },
@@ -17,6 +18,7 @@ const GENDERS = [
 ];
 
 export default function Signup() {
+  const { features } = useSettings();
   const { c } = useTheme();
   const router = useRouter();
   const { setUser } = useAuth();
@@ -92,7 +94,7 @@ export default function Signup() {
           {!!error && <Text style={{ color: c.destructive }}>{error}</Text>}
           <Text style={{ color: c.mutedFg, fontSize: 12 }}>
             By tapping Sign up you agree to our <Text onPress={() => void Linking.openURL(`${SITE_URL}/terms`)} style={{ color: c.primary }}>Terms</Text> and{' '}
-            <Text onPress={() => void Linking.openURL(`${SITE_URL}/privacy`)} style={{ color: c.primary }}>Privacy Policy</Text>. We&apos;ll email you a link to verify your address.
+            <Text onPress={() => void Linking.openURL(`${SITE_URL}/privacy`)} style={{ color: c.primary }}>Privacy Policy</Text>.{features.requireEmailVerification ? " We'll email you a link to verify your address." : ''}
           </Text>
           <Button title="Sign up" size="lg" onPress={submit} loading={busy} disabled={!f.email || !f.username || !f.password} />
           <Text onPress={() => router.back()} style={{ color: c.primary, textAlign: 'center', fontWeight: '600', marginTop: 6 }}>Already have an account? Log in</Text>

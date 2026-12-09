@@ -21,6 +21,8 @@ export interface ChatPrefs {
   callSound: boolean;
   /** Incoming-call vibration */
   callVibrate: boolean;
+  /** Phone notifications for activity: likes, comments, replies, tags, friend requests */
+  notifyActivity: boolean;
   /** Banner inside the app when a message arrives in another chat */
   inApp: boolean;
   /** Message text size in chats */
@@ -29,7 +31,7 @@ export interface ChatPrefs {
 
 const KEY = 'ds_chat_prefs';
 export const DEFAULT_CHAT_PREFS: ChatPrefs = {
-  notifyPrivate: true, notifyGroups: true, preview: true, inApp: true,
+  notifyPrivate: true, notifyGroups: true, notifyActivity: true, preview: true, inApp: true,
   msgSound: true, msgVibrate: false, callSound: true, callVibrate: false, // sound on, vibration off by default
   textSize: 'default',
 };

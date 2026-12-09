@@ -1,9 +1,10 @@
-import { useEvent } from 'expo';
+import { useEvent, useEventListener } from 'expo';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { Pause, Play } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
+import { notePlaying } from '@/lib/video-handoff';
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
 type Geo = { w: number; dur: number; lastSeek: number };
@@ -46,6 +47,9 @@ export function ReelVideo({ uri, active, barBottom }: { uri: string; active: boo
     setWasActive(active);
     if (!active) setUserPaused(false);
   }
+  // Opening this reel's comments → the post page carries on from this second (see video-handoff)
+  useEventListener(player, 'playingChange', ({ isPlaying }) => notePlaying(uri, player, isPlaying));
+  useEffect(() => () => notePlaying(uri, player, false), [uri, player]);
   useEffect(() => {
     if (active && focused && !userPaused) player.play();
     else player.pause();

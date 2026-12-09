@@ -65,7 +65,7 @@ Notifications.setNotificationHandler({
   handleNotification: async (n) => {
     const foreground = AppState.currentState === 'active';
     const d = n.request.content.data;
-    const silent = foreground && (isCallPush(d) || isMessagePush(d)); // in-app banner / toast instead
+    const silent = foreground && (isCallPush(d) || isMessagePush(d) || (d as { type?: unknown } | undefined)?.type === 'notification'); // in-app banner / badge instead
     return { shouldShowBanner: !silent, shouldShowList: !silent, shouldPlaySound: !silent, shouldSetBadge: false };
   },
 });

@@ -1,3 +1,4 @@
+import { activityTarget, isActivityPush } from '@/lib/activity-notify';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState } from 'react-native';
 import { CallScreen, GroupCallScreen, IncomingBanner } from '@/components/call-screen';
@@ -654,6 +655,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       void Notifications.dismissNotificationAsync(r.notification.request.identifier).catch(() => {});
       // New-message notification → open that chat (a moment later on cold start, once navigation is mounted)
       if (isMessagePush(d)) { setTimeout(() => router.push(`/messages/${d.conversationId}`), 300); return; }
+      // Activity (like, comment, friend request…) → the post / profile / friends page
+      if (isActivityPush(d)) { setTimeout(() => router.push(activityTarget(d)), 300); return; }
       if (!isCallPush(d)) return;
       onCallTap(d.callId, r.actionIdentifier === DECLINE_ACTION ? 'decline' : r.actionIdentifier === ACCEPT_ACTION ? 'accept' : 'open');
     };

@@ -11,6 +11,7 @@ import { getSocket } from '@/lib/socket';
 import { useTheme } from '@/lib/theme';
 import type { Notification } from '@/lib/types';
 import { timeAgo } from '@/lib/utils';
+import { notificationText } from '@/lib/notification-text';
 
 type Page = { items: Notification[]; cursor: string | null; hasMore: boolean };
 
@@ -27,19 +28,7 @@ const ICON: Record<Notification['type'], { Icon: typeof Bell; color: string }> =
   system: { Icon: Bell, color: '#64748b' },
 };
 
-function text(n: Notification) {
-  const who = n.actorAnon ? 'Anonymous' : n.actor?.displayName ?? 'Someone';
-  switch (n.type) {
-    case 'like': return `${who} liked your post`;
-    case 'comment': return `${who} commented on your post`;
-    case 'reply': return `${who} replied to your comment`;
-    case 'share': return `${who} shared your post`;
-    case 'tag': return `${who} tagged you in a post`;
-    case 'friend_request': return `${who} sent you a friend request`;
-    case 'friend_accept': return `${who} accepted your friend request`;
-    default: return n.message ?? 'Notification';
-  }
-}
+const text = notificationText;
 
 export default function Notifications() {
   const { c } = useTheme();

@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomNav, type TabName } from '@/components/bottom-nav';
 import { ConfirmSheet } from '@/components/chat/dialogs';
 import { FriendButton } from '@/components/friend-button';
+import { CreatorCard } from '@/components/money/creator-card';
 import { ImageViewer } from '@/components/media-grid';
 import { ReportSheet } from '@/components/post-card';
 import { PostComposer } from '@/components/post-composer';
@@ -37,7 +38,7 @@ type PhotoKind = 'avatar' | 'cover';
 
 /** Profile page — same layout as the website's phone view (FrontDS app/profile/[username]/page.tsx). */
 export default function ProfilePage() {
-  const { username } = useLocalSearchParams<{ username: string }>();
+  const { username, join } = useLocalSearchParams<{ username: string; join?: string }>();
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const navSpace = navBottom(insets.bottom) + NAV_H + 10; // room under the floating tab bar
@@ -290,6 +291,7 @@ export default function ProfilePage() {
               </>
             ) : null}
           </View>
+          {!isMe && !u.blockedByMe && !restricted && <CreatorCard userId={u.id} username={u.username} name={u.displayName} openJoin={join === '1'} />}
         </View>
 
         {/* Tabs */}

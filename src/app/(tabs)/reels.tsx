@@ -12,6 +12,7 @@ import { del, errorMessage, get, post as apiPost } from '@/lib/api';
 import { patchPost } from '@/lib/cache';
 import type { FeedPage, Post } from '@/lib/types';
 import { compact } from '@/lib/utils';
+import { handOffVideos } from '@/lib/video-handoff';
 import { useToast } from '@/providers/toast';
 
 /** Full-screen vertical video pager (videos from the feed, like the web's Reels page). */
@@ -106,8 +107,8 @@ function Reel({ post, height, active }: { post: Post; height: number; active: bo
     onSuccess: (_r, on) => { void qc.invalidateQueries({ queryKey: ['saved'] }); toast(on ? 'Saved' : 'Removed from saved', 'success'); },
     onError: (e, on) => { patchPost(qc, post.id, (p) => ({ ...p, savedByMe: !on })); toast(errorMessage(e), 'error'); },
   });
-  const side = (icon: React.ReactNode, label: string | number | null, onPress: () => void) => (
-    <Pressable onPress={onPress} style={{ alignItems: 'center', gap: 4 }} hitSlop={6}>
+  const side = (icon: React.ReactNode, label: string | number | null, onPress: () => void, a11y: string) => (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} style={{ alignItems: 'center', gap: 4 }} hitSlop={6}>
       {icon}
       {label !== null && <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>{label}</Text>}
     </Pressable>
@@ -117,11 +118,11 @@ function Reel({ post, height, active }: { post: Post; height: number; active: bo
       {/* tap the video: pause / play (centre icon) · the line under the name: drag to scrub */}
       <ReelVideo uri={video.url} active={active} barBottom={2 + navSpace} />
       <View style={{ position: 'absolute', right: 12, bottom: 40 + navSpace, gap: 22, alignItems: 'center' }}>
-        {side(<Heart size={32} color={post.likedByMe ? '#f472b6' : '#fff'} fill={post.likedByMe ? '#f472b6' : 'transparent'} />, post.likesHidden ? null : compact(post.likesCount), () => like.mutate())}
-        {side(<MessageCircle size={31} color="#fff" />, compact(post.commentsCount), () => router.push(`/post/${post.id}?comments=1`))}
+        {side(<Heart size={32} color={post.likedByMe ? '#f472b6' : '#fff'} fill={post.likedByMe ? '#f472b6' : 'transparent'} />, post.likesHidden ? null : compact(post.likesCount), () => like.mutate(), post.likedByMe ? 'Unlike' : 'Like')}
+        {side(<MessageCircle size={31} color="#fff" />, compact(post.commentsCount), () => { handOffVideos([video.url]); router.push(`/post/${post.id}?comments=1`); }, 'Comments')}
         {/* Same share button + menu as posts: Share now · Share to feed · Send in Messages · Copy link */}
-        {side(<Send size={29} color="#fff" style={{ marginRight: 2 }} />, (post.sharesCount ?? 0) > 0 ? compact(post.sharesCount!) : null, () => setShareOpen(true))}
-        {side(<Bookmark size={30} color="#fff" fill={post.savedByMe ? '#fff' : 'transparent'} />, null, () => save.mutate(!post.savedByMe))}
+        {side(<Send size={29} color="#fff" style={{ marginRight: 2 }} />, (post.sharesCount ?? 0) > 0 ? compact(post.sharesCount!) : null, () => setShareOpen(true), 'Share')}
+        {side(<Bookmark size={30} color="#fff" fill={post.savedByMe ? '#fff' : 'transparent'} />, null, () => save.mutate(!post.savedByMe), post.savedByMe ? 'Unsave' : 'Save')}
       </View>
       <View style={{ position: 'absolute', left: 14, right: 80, bottom: 28 + navSpace, gap: 8 }}>
         <Pressable onPress={() => !anon && router.push(`/profile/${post.author!.username}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

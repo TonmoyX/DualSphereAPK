@@ -106,6 +106,15 @@ function Root() {
           <Stack.Screen name="saved" />
           <Stack.Screen name="settings" />
           <Stack.Screen name="chat-settings" />
+          <Stack.Screen name="checkout" />
+          <Stack.Screen name="wallet" />
+          <Stack.Screen name="creator/index" />
+          <Stack.Screen name="creator/dashboard" />
+          <Stack.Screen name="ads/index" />
+          <Stack.Screen name="ads/new" />
+          <Stack.Screen name="ads/studio" />
+          <Stack.Screen name="ads/[campaignId]" />
+          <Stack.Screen name="business/[slug]" />
         </Stack.Protected>
         <Stack.Protected guard={!user}>
           <Stack.Screen name="login" />

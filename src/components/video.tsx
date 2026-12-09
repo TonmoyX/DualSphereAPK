@@ -5,6 +5,7 @@ import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { feedSoundOn, setFeedSound, useFeedAutoplay } from '@/lib/feed-autoplay';
 import { useNetwork } from '@/lib/network';
+import { notePlaying, takeVideo } from '@/lib/video-handoff';
 import { Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 const setMuted = (p: VideoPlayer, m: boolean) => { p.muted = m; };
@@ -14,14 +15,20 @@ const knownSizes = new Map<string, { width: number; height: number }>();
 const atEnd = (p: VideoPlayer) => p.duration > 0 && p.currentTime >= p.duration - 0.3;
 /** Play — or, once the video has finished, play it again from the start. */
 const start = (p: VideoPlayer, ended: boolean) => { if (ended || atEnd(p)) p.replay(); else p.play(); };
+/** Carry on from where the same video was playing on the previous screen. */
+const continueAt = (p: VideoPlayer, time: number, muted: boolean) => { p.currentTime = time; p.muted = muted; p.play(); };
 
 /**
  * Feed video: tap to play, native controls (pause, seek, fullscreen) while playing, "Watch again" once it finishes.
  * `fit="auto"` (reels): landscape videos are shown full width (letterboxed, nothing cut off), portrait videos fill the screen.
  * `autoWidth` (feed): the box takes the video's own shape at that width — no black bars above/below (portrait capped at 4:5).
  */
-export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = false, controls = true, fit, autoWidth, feedAutoplay = false }: {
+export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = false, controls = true, fit, autoWidth, maxHeight, resume = false, feedAutoplay = false }: {
   uri: string; style?: StyleProp<ViewStyle>; autoPlay?: boolean; active?: boolean; loop?: boolean; controls?: boolean; fit?: 'cover' | 'contain' | 'auto'; autoWidth?: number;
+  /** With `autoWidth`: never taller than this (the whole video still shows, with bars at the sides) */
+  maxHeight?: number;
+  /** Post page: if this video was just playing on the previous screen, keep playing from that second */
+  resume?: boolean;
   /** In a post list: play by itself while on screen, pause when scrolled away (see feed-autoplay) */
   feedAutoplay?: boolean;
 }) {
@@ -46,7 +53,8 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   if (trackSize) knownSizes.set(uri, trackSize);
   const size = trackSize ?? knownSizes.get(uri) ?? webSize;
   const landscape = !!size && size.width > size.height;
-  const box = autoWidth ? mediaBox(autoWidth, size) : null;
+  const fullBox = autoWidth ? mediaBox(autoWidth, size) : null;
+  const box = fullBox && maxHeight && fullBox.height > maxHeight ? { height: maxHeight, clamped: false } : fullBox;
   const contentFit = box ? (box.clamped ? 'cover' : 'contain') : fit === 'auto' ? (landscape ? 'contain' : 'cover') : fit ?? (controls ? 'contain' : 'cover');
 
   // Finished (and not looping) → the last frame stays with a "Watch again" button, like Facebook
@@ -71,6 +79,19 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   useEffect(() => {
     if (!focused) player.pause();
   }, [focused, player]);
+
+  // Opening this post while the video plays → the post page carries on from the same second (see video-handoff)
+  useEventListener(player, 'playingChange', ({ isPlaying: p }) => notePlaying(uri, player, p));
+  useEffect(() => () => notePlaying(uri, player, false), [uri, player]);
+
+  // Post page: pick up where the feed / reel left off (once the video is ready)
+  const resumeChecked = useRef(false);
+  useEffect(() => {
+    if (!resume || resumeChecked.current || status !== 'readyToPlay') return;
+    resumeChecked.current = true;
+    const h = takeVideo(uri);
+    if (h) continueAt(player, h.time, h.muted);
+  }, [resume, status, uri, player]);
 
   // ── Feed autoplay: plays while this post is the top-most video on screen, pauses when scrolled away.
   // If the person pauses it themselves it stays paused until it leaves the screen and comes back.
@@ -116,7 +137,7 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   return (
     <View style={[{ backgroundColor: '#000', overflow: 'hidden' }, style, box && { width: autoWidth, height: box.height }]}>
       <VideoView player={player} style={{ flex: 1 }} contentFit={contentFit} nativeControls={controls && isPlaying} fullscreenOptions={{ enable: true }} surfaceType="textureView" />
-      {feed.inFeed && isPlaying && (
+      {(feed.inFeed || resume) && isPlaying && (
         <Pressable onPress={toggleSound} hitSlop={8} accessibilityLabel={muted ? 'Turn sound on' : 'Mute'} style={{ position: 'absolute', top: 10, right: 10, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
           {muted ? <VolumeX size={18} color="#fff" /> : <Volume2 size={18} color="#fff" />}
         </Pressable>

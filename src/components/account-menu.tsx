@@ -108,9 +108,9 @@ export function AccountMenuPage() {
                 </View>
 
                 <Row icon={ic(Bookmark)} label="Saved" hint="Posts you've saved" onPress={go('/saved')} />
-                <Row icon={ic(Sparkles)} label="Creator studio" hint="Memberships, tips, paid posts" onPress={web('/creator')} />
-                <Row icon={ic(Wallet)} label="Wallet" hint="Earnings, payouts, ad balance" onPress={web('/wallet')} />
-                <Row icon={ic(Megaphone)} label="Ads Manager" hint="Business pages, campaigns, AI Ad Studio" onPress={web('/ads')} />
+                <Row icon={ic(Sparkles)} label="Creator studio" hint="Memberships, tips, paid posts" onPress={go('/creator')} />
+                <Row icon={ic(Wallet)} label="Wallet" hint="Earnings, payouts, ad balance" onPress={go('/wallet')} />
+                <Row icon={ic(Megaphone)} label="Ads Manager" hint="Business pages, campaigns, AI Ad Studio" onPress={go('/ads')} />
                 <Row icon={ic(Settings)} label="Settings & privacy" chevron onPress={() => setPanel('settings')} />
                 <Row icon={ic(CircleHelp)} label="Help & support" chevron onPress={() => setPanel('help')} />
                 <Row icon={ic(MessageSquareWarning)} label="Report a problem" onPress={() => setReporting(true)} />

@@ -6,6 +6,7 @@ import { Alert, AppState, Platform } from 'react-native';
 import BackgroundService from 'react-native-background-actions';
 import { clearMessageNotification, forgetConversation, notifyMessage, setNotifyUser } from './message-notify';
 import { getChatPrefs } from './chat-prefs';
+import { notifyActivity } from './activity-notify';
 import { CALL_CATEGORY, dismissCallNotifications, notificationChannel, registerForPush } from './push';
 import { getSocket } from './socket';
 import CallNotify from '../../modules/call-notify';
@@ -98,6 +99,8 @@ const onMessage = (p: Parameters<typeof notifyMessage>[0]) => void notifyMessage
 let me: string | null = null;
 const onRead = (p: { conversationId: string; userId: string }) => { if (p.userId === me) void clearMessageNotification(p.conversationId); };
 const onConversation = (p: { conversationId: string }) => forgetConversation(p.conversationId);
+// Likes, comments, friend requests… → phone notification (activity-notify)
+const onActivity = (p: { id: string; type: string }) => void notifyActivity(p);
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -110,6 +113,7 @@ async function task() {
   s.on('dm:message', onMessage);
   s.on('dm:read', onRead);
   s.on('dm:conversation', onConversation);
+  s.on('notification', onActivity);
   try {
     while (BackgroundService.isRunning()) {
       if (!s.connected) s.connect(); // also covers a server-side disconnect, which socket.io doesn't retry by itself
@@ -122,6 +126,7 @@ async function task() {
     s.off('dm:message', onMessage);
     s.off('dm:read', onRead);
     s.off('dm:conversation', onConversation);
+    s.off('notification', onActivity);
   }
 }
 

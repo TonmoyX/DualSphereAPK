@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Heart, MoreHorizontal, Send, VenetianMask, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, KeyboardAvoidingView, Pressable, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PostCard, ReportSheet } from '@/components/post-card';
 import { BackBar } from '@/components/top-bar';
+import { FeedVideo } from '@/components/video';
 import { AnonAvatar, Avatar, Button, Center, Divider, Empty, Sheet, SheetItem, Spinner, Verified } from '@/components/ui';
 import { del, errorMessage, get, post as apiPost } from '@/lib/api';
 import { patchPost } from '@/lib/cache';
@@ -30,6 +31,7 @@ export default function PostPage() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const kb = useKeyboardVisible();
+  const win = useWindowDimensions();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
@@ -39,6 +41,9 @@ export default function PostPage() {
   const cm = useQuery({ queryKey: ['comments', id], queryFn: () => get<Comments>(`/posts/${id}/comments`), enabled: !!p.data });
   const post = p.data?.post;
   const anonAuthor = !!post?.isOwner && post.visibility === 'anonymous';
+  // A video post (or reel): the video stays pinned at the top and keeps playing — carrying on from where it was in the
+  // feed / reels — while you scroll the comments and type one (like the website's post view)
+  const pinnedVideo = post && !post.locked && post.media.length === 1 && post.media[0].type === 'video' ? post.media[0] : null;
 
   // Opening a post counts as a view (never the author's own)
   useEffect(() => {
@@ -101,13 +106,22 @@ export default function PostPage() {
     <View style={{ flex: 1, backgroundColor: c.card }}>
       <BackBar title={post.author && post.visibility === 'identity' ? `${post.author.displayName.split(' ')[0]}'s post` : 'Post'} />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        {pinnedVideo && (
+          <FeedVideo
+            key={pinnedVideo.url}
+            uri={pinnedVideo.url}
+            autoWidth={win.width}
+            maxHeight={Math.round(win.height * (kb ? 0.3 : 0.42))}
+            resume
+          />
+        )}
         <FlatList
           data={rows}
           keyExtractor={(k) => k.id}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
             <View>
-              <PostCard post={post} variant="detail" />
+              <PostCard post={post} variant="detail" hideMedia={!!pinnedVideo} />
               <Divider />
               <Text style={{ color: c.foreground, fontWeight: '700', fontSize: 15, padding: 14, paddingBottom: 6 }}>Comments</Text>
             </View>

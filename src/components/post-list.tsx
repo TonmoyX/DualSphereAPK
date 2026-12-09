@@ -9,16 +9,24 @@ import type { FeedPage, Post } from '@/lib/types';
 import { FeedItem, FeedPlayback, FeedPlaybackProvider } from '@/lib/feed-autoplay';
 import { useAuth } from '@/providers/auth';
 import { liteDevice } from '@/lib/perf';
+import { adRowViewable, SponsoredCard } from './ads/sponsored-card';
 import { useNavSpace } from './glass';
 import { PostCard } from './post-card';
 import { Button, Empty, Spinner } from './ui';
 
+/** A Sponsored slot between posts (home feed only). */
+interface AdRow { id: string; adSlot: number }
+export type FeedRow = Post | AdRow;
+const isAd = (r: FeedRow | undefined): r is AdRow => !!r && 'adSlot' in r;
+
 /** Infinite list of posts (feed, profile, saved, community). `path` may already contain a query string. */
-export function PostList({ queryKey, path, header, empty, trackSeen, live, onScroll, listRef, topInset = 0 }: {
+export function PostList({ queryKey, path, header, empty, trackSeen, live, sponsored, onScroll, listRef, topInset = 0 }: {
   queryKey: unknown[]; path: string; header?: ReactElement; empty?: ReactElement; trackSeen?: boolean; live?: boolean;
+  /** Show a Sponsored post after the 4th post of every 8 (like the web feed) */
+  sponsored?: boolean;
   /** Height of bars floating over the top of the list — the pull-to-refresh spinner appears below them */
   topInset?: number;
-  onScroll?: (y: number, contentH?: number, viewH?: number) => void; listRef?: RefObject<FlatList<Post> | null>;
+  onScroll?: (y: number, contentH?: number, viewH?: number) => void; listRef?: RefObject<FlatList<FeedRow> | null>;
 }) {
   const navSpace = useNavSpace();
   const { c } = useTheme();
@@ -37,8 +45,18 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
     return [...pinned, ...(q.data?.pages.flatMap((p) => p.posts) ?? []).filter((p) => !pinnedIds.has(p.id))];
   }, [q.data]);
 
-  const postsRef = useRef(posts);
-  useEffect(() => { postsRef.current = posts; }, [posts]);
+  const rows = useMemo<FeedRow[]>(() => {
+    if (!sponsored) return posts;
+    const out: FeedRow[] = [];
+    posts.forEach((p, i) => {
+      out.push(p);
+      if (i % 8 === 3) out.push({ id: `ad:${Math.floor(i / 8)}`, adSlot: Math.floor(i / 8) });
+    });
+    return out;
+  }, [posts, sponsored]);
+
+  const rowsRef = useRef(rows);
+  useEffect(() => { rowsRef.current = rows; }, [rows]);
 
   // Views: posts that were on screen, sent in small batches (the server counts each person once, never the author)
   const seen = useRef(new Set<string>());
@@ -47,8 +65,8 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
   const [onViewable] = useState(() => ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
     if (!trackSeen) return;
     for (const v of viewableItems) {
-      const p = v.item as Post | undefined;
-      if (!p || p.isOwner || seen.current.has(p.id)) continue;
+      const p = v.item as FeedRow | undefined;
+      if (!p || isAd(p) || p.isOwner || seen.current.has(p.id)) continue;
       seen.current.add(p.id);
       pending.current.push(p.id);
     }
@@ -81,7 +99,7 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
     {
       viewabilityConfig: { itemVisiblePercentThreshold: 60, minimumViewTime: 150 },
       onViewableItemsChanged: ({ viewableItems }: { viewableItems: ListViewToken[] }) =>
-        playback.setVisible(viewableItems.filter((v) => v.isViewable && v.item).map((v) => (v.item as Post).id)),
+        playback.setVisible(viewableItems.filter((v) => v.isViewable && v.item && !isAd(v.item as FeedRow)).map((v) => (v.item as Post).id)),
     },
     {
       // On screen, plus one post either side — a video's player is ready a moment before it scrolls in
@@ -89,18 +107,26 @@ export function PostList({ queryKey, path, header, empty, trackSeen, live, onScr
       onViewableItemsChanged: ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
         const idx = viewableItems.filter((v) => v.isViewable && v.index != null).map((v) => v.index!);
         if (!idx.length) return; // a momentary empty list mid-scroll — keep what's loaded
-        playback.setNear(postsRef.current.slice(Math.max(0, Math.min(...idx) - 1), Math.max(...idx) + 2).map((p) => p.id));
+        playback.setNear(rowsRef.current.slice(Math.max(0, Math.min(...idx) - 1), Math.max(...idx) + 2).filter((r) => !isAd(r)).map((p) => p.id));
+      },
+    },
+    {
+      // Ad impressions: at least half of the ad on screen for a second
+      viewabilityConfig: { itemVisiblePercentThreshold: 50, minimumViewTime: 1000 },
+      onViewableItemsChanged: ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+        for (const v of viewableItems) if (v.isViewable && isAd(v.item as FeedRow)) adRowViewable((v.item as AdRow).adSlot);
       },
     },
   ]);
 
-  const renderItem = useCallback(({ item }: { item: Post }) => <FeedItem id={item.id}><View style={{ paddingHorizontal: 10, paddingBottom: 10 }}><PostCard post={item} /></View></FeedItem>, []);
+  const renderItem = useCallback(({ item }: { item: FeedRow }) => (isAd(item) ? <SponsoredCard slot={item.adSlot} />
+    : <FeedItem id={item.id}><View style={{ paddingHorizontal: 10, paddingBottom: 10 }}><PostCard post={item} /></View></FeedItem>), []);
 
   return (
     <FeedPlaybackProvider store={playback}>
     <FlatList
       ref={listRef}
-      data={posts}
+      data={rows}
       keyExtractor={(p) => p.id}
       renderItem={renderItem}
       ListHeaderComponent={header}

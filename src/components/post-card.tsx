@@ -17,7 +17,9 @@ import { useAuth } from '@/providers/auth';
 import { useSettings } from '@/providers/settings';
 import { useToast } from '@/providers/toast';
 import { SendLinkSheet } from './chat/dialogs';
+import { handOffVideos } from '@/lib/video-handoff';
 import { MediaGrid } from './media-grid';
+import { LockedPostPanel } from './money/pay';
 import { AnonAvatar, Avatar, Button, RoleBadge, Sheet, SheetItem, Spinner, Verified } from './ui';
 
 /** "3 days", "17 days", "5 minutes" — same as the web's TimeAgo. */
@@ -30,8 +32,8 @@ export const SHARE_POLICIES = [
 ];
 export const policiesFor = (anon: boolean) => SHARE_POLICIES.filter((p) => !anon || p.v !== 'friends');
 
-/** variant: feed → tapping opens the post page · detail → on the post page itself */
-function PostCardInner({ post, variant = 'feed' }: { post: Post; variant?: 'feed' | 'detail' }) {
+/** variant: feed → tapping opens the post page · detail → on the post page itself (`hideMedia`: the page shows the video itself) */
+function PostCardInner({ post, variant = 'feed', hideMedia = false }: { post: Post; variant?: 'feed' | 'detail'; hideMedia?: boolean }) {
   const { c } = useTheme();
   const { user } = useAuth();
   const qc = useQueryClient();
@@ -47,7 +49,9 @@ function PostCardInner({ post, variant = 'feed' }: { post: Post; variant?: 'feed
   const shareCount = (post.isShare ? post.sharedPost?.sharesCount : post.sharesCount) ?? 0;
   const patchMe = (fn: (p: Post) => Post) => patchPost(qc, post.id, fn);
   const requireUser = (fn: () => void) => () => (user ? fn() : router.push('/login'));
-  const open = () => variant === 'feed' && router.push(`/post/${post.id}`);
+  // Opening the post from the feed: a playing video carries on there from the same second (like the website)
+  const handOff = () => handOffVideos(post.media.filter((m) => m.type === 'video').map((m) => m.url));
+  const open = () => { if (variant === 'feed') { handOff(); router.push(`/post/${post.id}`); } };
   const closeMenu = (fn: () => void) => () => { setMenu(false); setTimeout(fn, 250); };
 
   const like = useMutation({
@@ -160,13 +164,12 @@ function PostCardInner({ post, variant = 'feed' }: { post: Post; variant?: 'feed
           </Text>
         </Pressable>
       )}
-      {post.locked && (
-        <View style={{ margin: 14, padding: 14, borderRadius: 12, backgroundColor: c.muted }}>
-          <Text style={{ color: c.foreground, fontWeight: '600' }}>{post.access === 'paid' ? 'Paid post' : 'Members-only post'}</Text>
-          <Text style={{ color: c.mutedFg, marginTop: 4, fontSize: 13 }}>Open DualSphere on the web to unlock it.</Text>
+      {post.locked && post.access && post.access !== 'public' && post.author && (
+        <View style={{ marginHorizontal: 14 }}>
+          <LockedPostPanel postId={post.id} access={post.access} priceMinor={post.priceMinor ?? null} mediaCount={post.lockedMediaCount ?? 0} authorUsername={post.author.username} authorName={post.author.displayName} />
         </View>
       )}
-      {post.media.length > 0 && <View style={{ marginTop: 10 }}><MediaGrid media={post.media} /></View>}
+      {post.media.length > 0 && !hideMedia && <View style={{ marginTop: 10 }}><MediaGrid media={post.media} /></View>}
       {post.isShare && (
         post.sharedPost ? (
           <Pressable onPress={() => router.push(`/post/${post.sharedPost!.id}`)} style={{ marginHorizontal: 14, marginTop: 10, borderWidth: 1, borderColor: c.border, borderRadius: 14, overflow: 'hidden' }}>
@@ -190,7 +193,7 @@ function PostCardInner({ post, variant = 'feed' }: { post: Post; variant?: 'feed
         {post.likesCount > 0 && !post.likesHidden && (
           <Text onPress={() => setLikesOpen(true)} style={{ color: post.likedByMe ? c.pink : c.mutedFg, marginLeft: -6, marginRight: 6, fontSize: 14 }}>{compact(post.likesCount)}</Text>
         )}
-        <Pressable onPress={() => router.push(`/post/${post.id}${variant === 'detail' ? '' : '?comments=1'}`)} style={styles.action} hitSlop={6} accessibilityLabel="Comments">
+        <Pressable onPress={() => { handOff(); router.push(`/post/${post.id}${variant === 'detail' ? '' : '?comments=1'}`); }} style={styles.action} hitSlop={6} accessibilityLabel="Comments">
           <MessageCircle size={21} color={c.mutedFg} />
           {post.commentsCount > 0 && <Text style={{ color: c.mutedFg, fontSize: 14 }}>{compact(post.commentsCount)}</Text>}
         </Pressable>

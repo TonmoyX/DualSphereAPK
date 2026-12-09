@@ -6,14 +6,14 @@ import { FlatList, Pressable, Text, View } from 'react-native';
 import { FeedModePicker } from '@/components/feed-mode-switch';
 import { GlassScreen } from '@/components/glass';
 import { PostComposer } from '@/components/post-composer';
-import { PostList } from '@/components/post-list';
+import { type FeedRow, PostList } from '@/components/post-list';
 import { StoriesBar } from '@/components/stories';
 import { TopBar, useTopBarSpace } from '@/components/top-bar';
 import { Card, Empty } from '@/components/ui';
 import { errorMessage, post } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
 import { onHomeTop } from '@/lib/home-events';
-import type { FeedMode, FeedPage, Post } from '@/lib/types';
+import type { FeedMode, FeedPage } from '@/lib/types';
 import { useAuth } from '@/providers/auth';
 import { useChrome } from '@/providers/chrome';
 import { useSettings } from '@/providers/settings';
@@ -26,7 +26,7 @@ export default function Home() {
   const chrome = useChrome();
   const { show } = chrome;
   const qc = useQueryClient();
-  const listRef = useRef<FlatList<Post>>(null);
+  const listRef = useRef<FlatList<FeedRow>>(null);
   const pick = (m: FeedMode) => { setMode(m); show(); };
   const topSpace = useTopBarSpace();
 
@@ -70,6 +70,7 @@ export default function Home() {
         header={header}
         trackSeen
         live
+        sponsored={mode !== 'communities'}
         onScroll={chrome.onScrollY}
         listRef={listRef}
         topInset={topSpace + SWITCH_SPACE}

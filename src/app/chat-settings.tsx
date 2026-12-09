@@ -97,6 +97,8 @@ export default function ChatSettings() {
             {toggle('Vibration', 'Vibrate for new messages', prefs.msgVibrate, (v) => { setChatPrefs({ msgVibrate: v }); if (v) playMessageAlert(false, true); }, !anyNotify)}
             <Divider />
             {toggle('In-app notifications', 'A banner when a message arrives in another chat while you use the app', prefs.inApp, (v) => setChatPrefs({ inApp: v }))}
+            <Divider />
+            {toggle('Activity', 'Likes, comments, replies, tags and friend requests', prefs.notifyActivity, (v) => setChatPrefs({ notifyActivity: v }))}
             {Platform.OS !== 'web' && (
               <>
                 <Divider />

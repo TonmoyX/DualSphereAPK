@@ -4,6 +4,7 @@ import { BellOff, BellRing, Check, CheckCheck, Pin, PinOff, Plus, Search, Settin
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { ConversationAvatar, NewChatSheet } from '@/components/chat/dialogs';
+import { FriendsStrip } from '@/components/chat/friends-strip';
 import { TopBar } from '@/components/top-bar';
 import { Sheet, SheetItem } from '@/components/ui';
 import { useTyping } from '@/hooks/use-dm';
@@ -51,6 +52,7 @@ export default function Inbox() {
           <Settings2 size={19} color={c.foreground} />
         </Pressable>
       </View>
+      <FriendsStrip filter={q} />
       <View style={{ flexDirection: 'row', gap: 4, paddingHorizontal: 12, borderBottomWidth: 1, borderColor: c.border }}>
         {(['primary', 'requests'] as const).map((f) => {
           const on = folder === f;

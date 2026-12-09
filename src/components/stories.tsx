@@ -95,7 +95,7 @@ export function StoriesBar() {
 
 const DURATION = 5000;
 
-function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; start: number; onClose: () => void }) {
+export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; start: number; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const kb = useKeyboardVisible();
   const qc = useQueryClient();

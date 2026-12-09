@@ -110,12 +110,15 @@ async function refreshSession(): Promise<RefreshResult> {
     body: JSON.stringify({ refreshToken }),
   })
     .then(async (r): Promise<RefreshResult> => {
+      const data = await r.json().catch(() => null);
       if (r.ok) {
-        const data = await r.json().catch(() => null);
+        // A response that never gets read here (app killed mid-request) used to sign people out later; the server
+        // now accepts the previous token from the same phone, so a lost response is harmless
         if (data?.tokens) await saveTokens(data.tokens);
         return 'ok';
       }
-      return r.status === 401 || r.status === 403 ? 'invalid' : 'unreachable';
+      // Only our API's own "session over" answer signs out — not an edge / proxy error page that happens to be 401/403
+      return r.status === 401 && data?.error ? 'invalid' : 'unreachable';
     })
     .catch((): RefreshResult => 'unreachable')
     .finally(() => setTimeout(() => (refreshing = null), 0));

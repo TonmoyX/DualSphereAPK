@@ -8,7 +8,7 @@ import { liteDevice } from '@/lib/perf';
 import { useTheme } from '@/lib/theme';
 
 /**
- * Water-drop glass for floating bars: the page shows through, blurred, under a clear lens with a soft glint.
+ * Water-drop glass for floating bars: the page shows through, blurred, under a clear lens.
  *
  * Android only blurs what's inside a BlurTargetView, and a glass bar must not sit inside the target it blurs. So a
  * screen wraps its scrolling content in <GlassScreen>, and floating bars are rendered next to it (not inside).
@@ -62,14 +62,13 @@ export function Glass({ children, target, radius = 999, style, contentStyle, dar
   const liveTarget = target && !liteDevice ? target : null;
   const blurred = Platform.OS !== 'android' || !!liveTarget;
   // A water drop: crystal clear (a light blur, a whisper of tint — the page stays readable through it), an even hair-thin edge — no bright line along the top —
-  // a soft specular glint near the top, and light gathering along the bottom like a lens. Without real blur (Android,
+  // and light gathering along the bottom like a lens. Without real blur (Android,
   // no target) the tint turns frosted and mostly opaque.
   const veil = isDark ? `rgba(26,28,36,${blurred ? 0.05 : 0.76})` : `rgba(246,247,250,${blurred ? 0.03 : 0.76})`;
   const edge = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.6)';
   const lens: [string, string, string] = isDark
     ? ['rgba(255,255,255,0.03)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0.07)']
     : ['rgba(255,255,255,0.14)', 'rgba(255,255,255,0)', 'rgba(255,255,255,0.24)'];
-  const glint = isDark ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.35)';
   return (
     <View style={[{ borderRadius: radius, boxShadow: isDark ? '0 12px 32px rgba(0,0,0,0.45)' : '0 12px 32px rgba(15,23,42,0.14), 0 1px 3px rgba(15,23,42,0.08)' }, style]}>
       <View style={{ borderRadius: radius, overflow: 'hidden' }}>
@@ -83,14 +82,6 @@ export function Glass({ children, target, radius = 999, style, contentStyle, dar
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: veil }]} />
         {/* lens light: faint at the top, clear in the middle, brightest along the bottom (light bends through a drop) */}
         <LinearGradient pointerEvents="none" colors={lens} locations={[0, 0.45, 1]} start={{ x: 0.5, y: 0 }} end={{ x: 0.5, y: 1 }} style={StyleSheet.absoluteFill} />
-        {/* specular glint: a soft blurred blob near the top-left, no hard edge */}
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute', top: 10, left: '10%', width: '16%', height: 8, borderRadius: 8,
-            backgroundColor: glint, boxShadow: `0 0 22px 10px ${glint}`,
-          }}
-        />
         {/* even hair-thin edge + soft inner glow */}
         <View
           pointerEvents="none"

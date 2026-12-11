@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ChevronDown, Image as ImageIcon, Play, UserRound, VenetianMask, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AnonCheck } from '@/components/anon-check';
 import { policiesFor, SHARE_POLICIES } from '@/components/post-card';
 import { BackBar } from '@/components/top-bar';
 import { AnonAvatar, Avatar, Button, Center, Sheet, SheetItem, Spinner } from '@/components/ui';
@@ -154,6 +155,7 @@ function Composer({ editing, initialMode, autoPick, community }: { editing?: Pos
             autoFocus={!autoPick}
             style={{ color: c.foreground, fontSize: items.length || text.length > 120 ? 17 : 22, minHeight: 140, textAlignVertical: 'top' }}
           />
+          {anon && text.trim().length > 0 && <AnonCheck text={text} onUse={setText} />}
           {text.length > limits.maxPostLength * 0.9 && <Text style={{ color: text.length > limits.maxPostLength ? c.destructive : c.mutedFg, fontSize: 12, textAlign: 'right' }}>{text.length}/{limits.maxPostLength}</Text>}
           {items.length > 0 && (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>

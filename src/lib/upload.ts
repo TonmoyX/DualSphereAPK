@@ -5,7 +5,7 @@ import type { ImagePickerAsset } from 'expo-image-picker';
 import { Platform } from 'react-native';
 import { API_URL, ApiError, freshAccessToken, post } from './api';
 
-export type Purpose = 'post' | 'avatar' | 'cover' | 'message' | 'story' | 'community' | 'ad' | 'group';
+export type Purpose = 'post' | 'avatar' | 'cover' | 'message' | 'story' | 'community' | 'ad' | 'group' | 'ai';
 type VariantName = 'md' | 'sd' | 'poster';
 export interface UploadedMedia {
   id: string; url: string; kind: 'image' | 'video' | 'audio'; mime: string;
@@ -35,7 +35,7 @@ const fileUri = (p: string) => (p.startsWith('file://') || p.startsWith('content
 // location, device serials) is stripped — important for anonymous posts — and WebP is ~30% smaller than JPEG.
 
 /** Longest side kept, per use (like Facebook's 2048 for posts); profile/group pictures never show bigger. */
-const MAX_SIDE: Record<Purpose, number> = { post: 2048, message: 2048, story: 2048, ad: 2048, cover: 2048, community: 2048, avatar: 1080, group: 1080 };
+const MAX_SIDE: Record<Purpose, number> = { post: 2048, message: 2048, story: 2048, ad: 2048, cover: 2048, community: 2048, avatar: 1080, group: 1080, ai: 1600 };
 /** Feed-size copy: what feeds show; the full photo loads only when opened. */
 const MD_SIDE = 1080;
 const WITH_COPIES: Purpose[] = ['post', 'message', 'story'];

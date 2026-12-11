@@ -16,6 +16,7 @@ import { overLimit, uploadAsset } from '@/lib/upload';
 import { useAuth } from '@/providers/auth';
 import { useSettings } from '@/providers/settings';
 import { useToast } from '@/providers/toast';
+import { AnonCheck } from './anon-check';
 import { AnonAvatar, Avatar, Spinner } from './ui';
 
 const SKY = '#0ea5e9';
@@ -263,6 +264,7 @@ export function PostComposer({ defaultMode = 'identity', community, onPosted }: 
               )}
 
               {canTag && tagging && <View style={{ marginBottom: 12 }}><TagPicker value={tags} onChange={setTags} onDone={() => setTagging(false)} /></View>}
+              {anon && content.trim().length > 0 && <AnonCheck text={content} onUse={setContent} />}
               {anon && tags.length > 0 && (
                 <Text style={{ marginBottom: 12, borderRadius: 8, backgroundColor: c.muted, paddingHorizontal: 12, paddingVertical: 8, fontSize: 12, color: c.mutedFg }}>Tags are removed from anonymous posts so no one can work out who wrote it.</Text>
               )}

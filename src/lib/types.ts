@@ -248,6 +248,8 @@ export interface PublicSettings {
     maxVideoMb: number;
     anonAccountAgeHours: number;
   };
+  /** The AI assistant — off when the server has no AI provider configured. */
+  ai?: { enabled: boolean; perDay?: number; images?: boolean; maxImages?: number; voice?: boolean; anonCheck?: boolean };
   /** Android app updates published from the admin panel (missing on older APIs) */
   app?: { latestVersionCode: number; latestVersionName: string; minVersionCode: number; apkUrl: string | null; releaseNotes: string };
 }

@@ -1,28 +1,39 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
 import { useRouter, type Href } from 'expo-router';
 import {
-  Bookmark, ChevronLeft, ChevronRight, CircleHelp, FileText, KeyRound, Laptop, LifeBuoy, Lock, LogOut, Megaphone, MessageSquareWarning, Moon,
-  ScrollText, Settings, Shield, ShieldCheck, Sparkles, UserRound, Wallet,
+  Bell, Bookmark, ChevronLeft, Clapperboard, ChevronRight, CircleHelp, FileText, KeyRound, Laptop, LifeBuoy, Lock, LogOut, Megaphone, MessageSquareWarning, Moon,
+  PanelBottom, PanelBottomOpen, ScrollText, Settings, Shield, ShieldCheck, Sparkles, UserRound, Users, UsersRound, Wallet,
 } from 'lucide-react-native';
 import { useEffect, useState, type ReactNode } from 'react';
 import { BackHandler, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { errorMessage, post, SITE_URL } from '@/lib/api';
+import { errorMessage, get, post, SITE_URL } from '@/lib/api';
+import { HIDEABLE_TABS, setTabHidden, useHiddenTabs, type HideableTab } from '@/lib/tab-prefs';
 import { setThemePref, useTheme, useThemePref, type ThemePref } from '@/lib/theme';
 import { useAuth } from '@/providers/auth';
 import { useSettings } from '@/providers/settings';
 import { useToast } from '@/providers/toast';
 import { GlassScreen, useNavSpace } from './glass';
 import { TopBar } from './top-bar';
-import { Avatar, Button, Sheet } from './ui';
+import { Avatar, Button, CountBadge, Sheet, SheetItem, Toggle } from './ui';
 
 const ADMIN_URL = 'https://admin-dualsphere.onrender.com';
 type Panel = 'main' | 'settings' | 'help' | 'display';
 
-function Row({ icon, label, hint, onPress, chevron, danger }: { icon: ReactNode; label: string; hint?: string; onPress: () => void; chevron?: boolean; danger?: boolean }) {
+/** Tabs that can be taken out of the bottom bar — as menu rows when they are. */
+const TAB_ROWS: Record<HideableTab, { icon: typeof Bell; label: string; hint: string; href: Href }> = {
+  reels: { icon: Clapperboard, label: 'Reels', hint: 'Short videos', href: '/reels' },
+  ai: { icon: Sparkles, label: 'DualSphere AI', hint: 'Chat, write, translate', href: '/ai' },
+  friends: { icon: Users, label: 'Friends', hint: 'Requests and suggestions', href: '/friends' },
+  communities: { icon: UsersRound, label: 'Communities', hint: 'Discover and your communities', href: '/communities' },
+  notifications: { icon: Bell, label: 'Notifications', hint: 'Likes, comments, requests', href: '/notifications' },
+};
+
+function Row({ icon, label, hint, onPress, onLongPress, chevron, danger, badge }: { icon: ReactNode; label: string; hint?: string; onPress: () => void; onLongPress?: () => void; chevron?: boolean; danger?: boolean; badge?: number }) {
   const { c, isDark } = useTheme();
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 8, backgroundColor: pressed ? c.accent : 'transparent' })}>
-      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' }}>{icon}</View>
+    <Pressable onPress={onPress} onLongPress={onLongPress} delayLongPress={400} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 8, backgroundColor: pressed ? c.accent : 'transparent' })}>
+      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' }}>{icon}<CountBadge n={badge} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={{ fontSize: 15, fontWeight: '500', color: danger ? c.destructive : c.foreground }}>{label}</Text>
         {!!hint && <Text style={{ fontSize: 12, color: c.mutedFg }}>{hint}</Text>}
@@ -56,6 +67,14 @@ export function AccountMenuPage() {
   const theme = useThemePref();
   const [panel, setPanel] = useState<Panel>('main');
   const [reporting, setReporting] = useState(false);
+  const toast = useToast();
+  const [holding, setHolding] = useState<HideableTab | null>(null); // press-and-hold on a moved tab → "Move back to tab bar"
+  const aiOn = !!useSettings().ai?.enabled;
+  const hiddenTabs = useHiddenTabs().filter((t) => t !== 'ai' || aiOn); // AI only while the server has it on
+  // Same queries as the bottom bar (shared cache) — a tab that moved in here keeps its count
+  const { data: unread } = useQuery({ queryKey: ['notifications', 'unread'], queryFn: () => get<{ count: number }>('/notifications/unread-count'), enabled: !!user && hiddenTabs.includes('notifications'), refetchInterval: 60_000 });
+  const { data: fc } = useQuery({ queryKey: ['friends', 'counts'], queryFn: () => get<{ incoming: number }>('/friends/counts'), enabled: !!user && hiddenTabs.includes('friends'), refetchInterval: 120_000 });
+  const tabBadges: Partial<Record<HideableTab, number>> = { notifications: unread?.count, friends: fc?.incoming };
 
   // Android back inside a sub-panel goes back to the main panel
   useEffect(() => {
@@ -107,6 +126,11 @@ export function AccountMenuPage() {
                   </Pressable>
                 </View>
 
+                {/* Tabs taken out of the bottom bar live here instead */}
+                {hiddenTabs.map((t) => {
+                  const r = TAB_ROWS[t];
+                  return <Row key={t} icon={ic(r.icon)} label={r.label} hint={r.hint} badge={tabBadges[t]} onPress={go(r.href)} onLongPress={() => { void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {}); setHolding(t); }} />;
+                })}
                 <Row icon={ic(Bookmark)} label="Saved" hint="Posts you've saved" onPress={go('/saved')} />
                 <Row icon={ic(Sparkles)} label="Creator studio" hint="Memberships, tips, paid posts" onPress={go('/creator')} />
                 <Row icon={ic(Wallet)} label="Wallet" hint="Earnings, payouts, ad balance" onPress={go('/wallet')} />
@@ -164,6 +188,26 @@ export function AccountMenuPage() {
                     ))}
                   </View>
                 </View>
+                <View style={{ height: 1, backgroundColor: c.border, marginHorizontal: 8, marginVertical: 4 }} />
+                <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 8, paddingVertical: 8 }}>
+                  <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)' }}><PanelBottom size={20} color={c.foreground} /></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '700', color: c.foreground }}>Tab bar</Text>
+                    <Text style={{ fontSize: 12, color: c.mutedFg, marginBottom: 4 }}>Choose which tabs show at the bottom. A tab you turn off moves into this menu, above Saved. Home and your profile always stay.</Text>
+                    {HIDEABLE_TABS.filter((t) => t !== 'ai' || aiOn).map((t) => {
+                      const r = TAB_ROWS[t];
+                      const Icon = r.icon;
+                      const on = !hiddenTabs.includes(t);
+                      return (
+                        <View key={t} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
+                          <Icon size={20} color={c.foreground} />
+                          <Text style={{ flex: 1, fontSize: 15, fontWeight: '500', color: c.foreground }}>{r.label}</Text>
+                          <Toggle value={on} onValueChange={(v) => setTabHidden(t, !v)} />
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
               </>
             )}
           </View>
@@ -171,6 +215,20 @@ export function AccountMenuPage() {
       </ScrollView>
       </GlassScreen>
       <ReportProblemSheet open={reporting} onClose={() => setReporting(false)} />
+      <Sheet open={!!holding} onClose={() => setHolding(null)} title={holding ? TAB_ROWS[holding].label : undefined}>
+        <SheetItem
+          icon={<PanelBottomOpen size={22} color={c.foreground} />}
+          label="Move back to tab bar"
+          hint="Shows it as a tab at the bottom again."
+          onPress={() => {
+            if (!holding) return;
+            const name = holding;
+            setHolding(null);
+            setTabHidden(name, false);
+            toast(`${TAB_ROWS[name].label} is back in the tab bar`, 'success');
+          }}
+        />
+      </Sheet>
     </View>
   );
 }

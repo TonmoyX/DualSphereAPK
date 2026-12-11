@@ -229,10 +229,10 @@ function BubbleInner(p: Props) {
           <View style={{ borderRadius: 13, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', gap: 2, width: 244 }}>
             {m.media.map((md, i) =>
               md.type === 'video' ? (
-                <FeedVideo key={md.url} uri={md.url} style={{ width: m.media.length > 1 ? 121 : 244, height: m.media.length > 1 ? 121 : 300 }} />
+                <FeedVideo key={md.url} uri={md.url} sd={md.sd} poster={md.poster} style={{ width: m.media.length > 1 ? 121 : 244, height: m.media.length > 1 ? 121 : 300 }} />
               ) : (
                 <Pressable key={md.url + i} onPress={() => p.onOpenMedia(images, images.indexOf(md))} onLongPress={p.onMenu} delayLongPress={350}>
-                  <Image source={{ uri: md.url }} style={{ width: m.media.length > 1 ? 121 : 244, height: m.media.length > 1 ? 121 : 280 }} contentFit="cover" />
+                  <Image source={{ uri: md.md ?? md.url }} style={{ width: m.media.length > 1 ? 121 : 244, height: m.media.length > 1 ? 121 : 280 }} contentFit="cover" />
                 </Pressable>
               ),
             )}

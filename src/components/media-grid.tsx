@@ -13,8 +13,8 @@ let cardWidth = 0;
 /** Very wide photos (> ~5:1) still get a readable strip; the rest of the box is letterboxed, nothing is cut off. */
 const MIN_WIDE_HEIGHT = 84;
 
-function SingleImage({ uri, width, onPress }: { uri: string; width: number; onPress: () => void }) {
-  const [size, setSize] = useState<{ width: number; height: number } | null>(() => imageSizes.get(uri) ?? null);
+function SingleImage({ uri, width, known, onPress }: { uri: string; width: number; known?: { width: number; height: number }; onPress: () => void }) {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(() => imageSizes.get(uri) ?? known ?? null);
   const box = mediaBox(width, size ?? { width: 1, height: 1 });
   // Wide photos (panoramas, banners, screenshots of wide pages) are shown whole: the box follows the photo's own
   // shape instead of a 2:1 crop that cut most of it away. Only tall photos keep the cropped 4:5 box.
@@ -40,6 +40,9 @@ function SingleImage({ uri, width, onPress }: { uri: string; width: number; onPr
   );
 }
 
+/** Size sent with newer uploads — the box has the right shape before the file loads. */
+const sizeOf = (m: Media) => (m.w && m.h ? { width: m.w, height: m.h } : undefined);
+
 /** Post media, edge to edge like the web feed: 1 = full, 2+ = grid, "+N" on the 4th. Tap an image for full screen. */
 export function MediaGrid({ media }: { media: Media[] }) {
   const [viewer, setViewer] = useState<number | null>(null);
@@ -54,10 +57,10 @@ export function MediaGrid({ media }: { media: Media[] }) {
   const tile = (m: Media, i: number, w: number, h: number) => (
     <View key={m.url + i} style={{ width: w, height: h, backgroundColor: '#111' }}>
       {m.type === 'video' ? (
-        <FeedVideo uri={m.url} style={{ width: w, height: h }} feedAutoplay={media.find((x) => x.type === 'video') === m} />
+        <FeedVideo uri={m.url} sd={m.sd} poster={m.poster} style={{ width: w, height: h }} feedAutoplay={media.find((x) => x.type === 'video') === m} />
       ) : (
         <Pressable onPress={() => setViewer(Math.max(0, images.indexOf(m)))} style={{ flex: 1 }}>
-          <Image source={{ uri: m.url }} style={{ flex: 1 }} contentFit={n === 1 ? 'contain' : 'cover'} cachePolicy="memory-disk" recyclingKey={m.url} transition={150} />
+          <Image source={{ uri: m.md ?? m.url }} style={{ flex: 1 }} contentFit={n === 1 ? 'contain' : 'cover'} cachePolicy="memory-disk" recyclingKey={m.url} transition={150} />
         </Pressable>
       )}
       {i === 3 && n > 4 && (
@@ -71,8 +74,8 @@ export function MediaGrid({ media }: { media: Media[] }) {
   let body;
   // One item: the box follows the photo/video's own shape (no black bars above/below)
   if (n === 1) body = media[0].type === 'video'
-    ? <FeedVideo uri={media[0].url} autoWidth={W} feedAutoplay />
-    : <SingleImage uri={media[0].url} width={W} onPress={() => setViewer(0)} />;
+    ? <FeedVideo uri={media[0].url} sd={media[0].sd} poster={media[0].poster} known={sizeOf(media[0])} autoWidth={W} feedAutoplay />
+    : <SingleImage uri={media[0].md ?? media[0].url} known={sizeOf(media[0])} width={W} onPress={() => setViewer(0)} />;
   else if (n === 2) body = <View style={{ flexDirection: 'row', gap: 2 }}>{shown.map((m, i) => tile(m, i, (W - 2) / 2, (W - 2) / 2))}</View>;
   else if (n === 3)
     body = (
@@ -109,7 +112,7 @@ export function ImageViewer({ images, index, onClose }: { images: Media[]; index
           initialScrollIndex={index ?? 0}
           getItemLayout={(_d, i) => ({ length: W, offset: W * i, index: i })}
           keyExtractor={(m, i) => m.url + i}
-          renderItem={({ item }) => <Image source={{ uri: item.url }} style={{ width: W, height: H }} contentFit="contain" />}
+          renderItem={({ item }) => <Image source={{ uri: item.url }} placeholder={item.md ? { uri: item.md } : undefined} placeholderContentFit="contain" style={{ width: W, height: H }} contentFit="contain" />}
         />
         <Pressable onPress={onClose} hitSlop={12} style={{ position: 'absolute', top: insets.top + 8, right: 16, padding: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)' }}>
           <X size={24} color="#fff" />

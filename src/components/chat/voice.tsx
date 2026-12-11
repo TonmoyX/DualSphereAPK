@@ -78,11 +78,21 @@ export function VoicePlayer({ url, duration, seed, mine }: { url: string; durati
   );
 }
 
+/** Voice notes: AAC in .m4a, mono at 32 kbps — clear speech at ~240 KB a minute (the music preset was 128 kbps stereo). */
+const VOICE_PRESET = {
+  ...RecordingPresets.HIGH_QUALITY,
+  sampleRate: 22050,
+  numberOfChannels: 1,
+  bitRate: 32000,
+  web: { mimeType: 'audio/webm', bitsPerSecond: 32000 },
+  isMeteringEnabled: true,
+};
+
 export type VoiceResult = { uri: string; duration: number; mime: string; ext: string };
 
 /** Records a voice note with live levels for the waveform. */
 export function useVoiceRecorder() {
-  const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
+  const recorder = useAudioRecorder(VOICE_PRESET);
   const state = useAudioRecorderState(recorder, 100);
   const [recording, setRecording] = useState(false);
   const [levels, setLevels] = useState<number[]>([]);
@@ -119,7 +129,7 @@ export function useVoiceRecorder() {
     const uri = recorder.uri;
     if (cancelled.current || !uri || duration < 0.5) return null;
     if (Platform.OS === 'web') return { uri, duration, mime: 'audio/webm', ext: 'webm' };
-    return { uri, duration, mime: 'audio/mp4', ext: 'm4a' }; // HIGH_QUALITY = AAC in .m4a on Android & iOS
+    return { uri, duration, mime: 'audio/mp4', ext: 'm4a' }; // VOICE_PRESET = AAC in .m4a on Android & iOS
   };
 
   const cancel = () => {

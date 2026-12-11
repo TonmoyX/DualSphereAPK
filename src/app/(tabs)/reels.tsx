@@ -116,7 +116,7 @@ function Reel({ post, height, active }: { post: Post; height: number; active: bo
   return (
     <View style={{ height, backgroundColor: '#000' }}>
       {/* tap the video: pause / play (centre icon) · the line under the name: drag to scrub */}
-      <ReelVideo uri={video.url} active={active} barBottom={2 + navSpace} />
+      <ReelVideo uri={video.url} sd={video.sd} poster={video.poster} active={active} barBottom={2 + navSpace} />
       <View style={{ position: 'absolute', right: 12, bottom: 40 + navSpace, gap: 22, alignItems: 'center' }}>
         {side(<Heart size={32} color={post.likedByMe ? '#f472b6' : '#fff'} fill={post.likedByMe ? '#f472b6' : 'transparent'} />, post.likesHidden ? null : compact(post.likesCount), () => like.mutate(), post.likedByMe ? 'Unlike' : 'Like')}
         {side(<MessageCircle size={31} color="#fff" />, compact(post.commentsCount), () => { handOffVideos([video.url]); router.push(`/post/${post.id}?comments=1`); }, 'Comments')}

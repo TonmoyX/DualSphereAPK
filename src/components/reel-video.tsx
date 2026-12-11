@@ -1,9 +1,11 @@
 import { useEvent, useEventListener } from 'expo';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { Pause, Play } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
+import { isSlowNetwork } from '@/lib/network';
 import { notePlaying } from '@/lib/video-handoff';
 import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
@@ -30,8 +32,10 @@ const fmtTime = (s: number) => {
  * centre), and a progress line along the bottom (`barBottom` from the screen's bottom edge) that can be dragged to
  * scrub through the video. Overlays rendered after this (buttons, caption) stay on top and keep their own taps.
  */
-export function ReelVideo({ uri, active, barBottom }: { uri: string; active: boolean; barBottom: number }) {
-  const player = useVideoPlayer(uri, (p) => {
+/** uri = main file (key for continuing on the post page); sd = 360p copy for slow connections; poster = still frame. */
+export function ReelVideo({ uri, sd, poster, active, barBottom }: { uri: string; sd?: string; poster?: string; active: boolean; barBottom: number }) {
+  const [source] = useState(() => (sd && isSlowNetwork() ? sd : uri));
+  const player = useVideoPlayer(source, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
   });
@@ -93,6 +97,9 @@ export function ReelVideo({ uri, active, barBottom }: { uri: string; active: boo
     <>
       {/* the whole video, full width and centred — never cropped */}
       <VideoView player={player} style={styles.video} contentFit="contain" nativeControls={false} surfaceType="textureView" />
+      {!!poster && status !== 'readyToPlay' && (
+        <Image source={{ uri: poster }} style={styles.video} contentFit="contain" cachePolicy="memory-disk" recyclingKey={poster} pointerEvents="none" />
+      )}
       <LinearGradient colors={['transparent', 'rgba(0,0,0,0.7)']} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 240 }} pointerEvents="none" />
       <Pressable onPress={toggle} style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={userPaused ? 'Play' : 'Pause'} />
       <View pointerEvents="none" style={styles.center}>

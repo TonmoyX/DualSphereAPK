@@ -110,6 +110,9 @@ export default function PostPage() {
           <FeedVideo
             key={pinnedVideo.url}
             uri={pinnedVideo.url}
+            sd={pinnedVideo.sd}
+            poster={pinnedVideo.poster}
+            known={pinnedVideo.w && pinnedVideo.h ? { width: pinnedVideo.w, height: pinnedVideo.h } : undefined}
             autoWidth={win.width}
             maxHeight={Math.round(win.height * (kb ? 0.3 : 0.42))}
             resume

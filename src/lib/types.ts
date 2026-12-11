@@ -17,6 +17,13 @@ export interface Media {
   type: "image" | "video" | "audio";
   mime?: string;
   duration?: number; // seconds (voice messages)
+  // Optimised copies made on the uploader's device (newer uploads only)
+  w?: number;
+  h?: number;
+  dur?: number;
+  md?: string; // ~1080 px photo for feeds (url = full size, shown when opened)
+  sd?: string; // 360p video
+  poster?: string; // video still frame
 }
 
 export interface Post {
@@ -315,6 +322,8 @@ export interface Story {
   id: string;
   kind: "image" | "video" | "text";
   mediaUrl: string | null;
+  posterUrl?: string | null; // still frame of a video story (newer uploads)
+  sdUrl?: string | null; // 360p copy of a video story (newer uploads)
   text: string | null;
   background: string | null;
   audience: "friends" | "public";

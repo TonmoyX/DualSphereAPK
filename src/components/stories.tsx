@@ -80,7 +80,7 @@ export function StoriesBar() {
                   <Text numberOfLines={5} style={{ color: '#fff', fontWeight: '700', textAlign: 'center' }}>{latest.text}</Text>
                 </LinearGradient>
               ) : (
-                <Image source={{ uri: latest.mediaUrl ?? undefined }} style={{ flex: 1 }} contentFit="cover" />
+                <Image source={{ uri: (latest.kind === 'video' && latest.posterUrl) || (latest.mediaUrl ?? undefined) }} style={{ flex: 1 }} contentFit="cover" />
               )}
               <LinearGradient colors={['rgba(0,0,0,0.35)', 'transparent', 'rgba(0,0,0,0.6)']} style={{ position: 'absolute', inset: 0 }} />
               <View style={{ position: 'absolute', top: 8, left: 8, borderRadius: 20, borderWidth: 3, borderColor: g.hasUnseen ? c.primary : 'rgba(255,255,255,0.5)' }}>
@@ -186,7 +186,7 @@ export function StoryViewer({ groups, start, onClose }: { groups: StoryGroup[]; 
               <Text style={{ color: '#fff', fontSize: 28, fontWeight: '800', textAlign: 'center' }}>{story.text}</Text>
             </LinearGradient>
           ) : story.kind === 'video' ? (
-            <FeedVideo key={story.id} uri={story.mediaUrl!} autoPlay controls={false} style={{ flex: 1 }} />
+            <FeedVideo key={story.id} uri={story.mediaUrl!} sd={story.sdUrl} poster={story.posterUrl} autoPlay controls={false} style={{ flex: 1 }} />
           ) : (
             <Image source={{ uri: story.mediaUrl ?? undefined }} style={{ flex: 1 }} contentFit="contain" />
           )}

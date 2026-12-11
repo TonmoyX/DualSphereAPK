@@ -104,7 +104,8 @@
           "defaultChannel": "default"
         }
       ],
-      "./plugins/with-call-service.js"
+      "./plugins/with-call-service.js",
+      "react-native-compressor"
     ],
     "experiments": {
       "typedRoutes": false

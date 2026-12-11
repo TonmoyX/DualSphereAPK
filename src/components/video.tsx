@@ -1,10 +1,11 @@
 import { useEvent, useEventListener } from 'expo';
+import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { Play, RotateCcw, Volume2, VolumeX } from 'lucide-react-native';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { feedSoundOn, setFeedSound, useFeedAutoplay } from '@/lib/feed-autoplay';
-import { useNetwork } from '@/lib/network';
+import { isSlowNetwork, useNetwork } from '@/lib/network';
 import { notePlaying, takeVideo } from '@/lib/video-handoff';
 import { Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
@@ -23,8 +24,16 @@ const continueAt = (p: VideoPlayer, time: number, muted: boolean) => { p.current
  * `fit="auto"` (reels): landscape videos are shown full width (letterboxed, nothing cut off), portrait videos fill the screen.
  * `autoWidth` (feed): the box takes the video's own shape at that width — no black bars above/below (portrait capped at 4:5).
  */
-export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = false, controls = true, fit, autoWidth, maxHeight, resume = false, feedAutoplay = false }: {
-  uri: string; style?: StyleProp<ViewStyle>; autoPlay?: boolean; active?: boolean; loop?: boolean; controls?: boolean; fit?: 'cover' | 'contain' | 'auto'; autoWidth?: number;
+export function FeedVideo({ uri, sd, poster, known, style, autoPlay = false, active = true, loop = false, controls = true, fit, autoWidth, maxHeight, resume = false, feedAutoplay = false }: {
+  /** Main file — also the key for continuing playback between screens */
+  uri: string;
+  /** 360p copy (newer uploads): played instead on a slow connection */
+  sd?: string | null;
+  /** Still frame (newer uploads): shown until the video has a picture */
+  poster?: string | null;
+  /** Video size from the upload, so the box has its shape before loading */
+  known?: { width: number; height: number };
+  style?: StyleProp<ViewStyle>; autoPlay?: boolean; active?: boolean; loop?: boolean; controls?: boolean; fit?: 'cover' | 'contain' | 'auto'; autoWidth?: number;
   /** With `autoWidth`: never taller than this (the whole video still shows, with bars at the sides) */
   maxHeight?: number;
   /** Post page: if this video was just playing on the previous screen, keep playing from that second */
@@ -37,11 +46,13 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   const feed = useFeedAutoplay(feedAutoplay);
   // Data saver on a slow connection: feed videos neither start nor download by themselves — only after a tap
   const { slow } = useNetwork();
+  // Quality is chosen once per player (switching mid-play would restart the video)
+  const [source] = useState(() => (sd && isSlowNetwork() ? sd : uri));
   const [tapped, setTapped] = useState(false);
   const saver = feed.inFeed && slow && !tapped;
   // (Android / iOS — the web preview keeps every player, its <video> elements are cheap there)
   const load = !saver && (Platform.OS === 'web' || !feed.inFeed || feed.near || feed.active);
-  const player = useVideoPlayer(load ? uri : null, (p) => {
+  const player = useVideoPlayer(load ? source : null, (p) => {
     p.loop = loop;
     if (autoPlay && active) p.play();
   });
@@ -51,7 +62,7 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   const webSize = useWebVideoSize(fit === 'auto' || autoWidth ? uri : null);
   const trackSize = videoTrack?.size?.width ? videoTrack.size : null;
   if (trackSize) knownSizes.set(uri, trackSize);
-  const size = trackSize ?? knownSizes.get(uri) ?? webSize;
+  const size = trackSize ?? knownSizes.get(uri) ?? known ?? webSize;
   const landscape = !!size && size.width > size.height;
   const fullBox = autoWidth ? mediaBox(autoWidth, size) : null;
   const box = fullBox && maxHeight && fullBox.height > maxHeight ? { height: maxHeight, clamped: false } : fullBox;
@@ -137,6 +148,9 @@ export function FeedVideo({ uri, style, autoPlay = false, active = true, loop = 
   return (
     <View style={[{ backgroundColor: '#000', overflow: 'hidden' }, style, box && { width: autoWidth, height: box.height }]}>
       <VideoView player={player} style={{ flex: 1 }} contentFit={contentFit} nativeControls={controls && isPlaying} fullscreenOptions={{ enable: true }} surfaceType="textureView" />
+      {!!poster && !isPlaying && (!load || status !== 'readyToPlay') && (
+        <Image source={{ uri: poster }} style={{ position: 'absolute', inset: 0 }} contentFit={contentFit} cachePolicy="memory-disk" recyclingKey={poster} pointerEvents="none" />
+      )}
       {(feed.inFeed || resume) && isPlaying && (
         <Pressable onPress={toggleSound} hitSlop={8} accessibilityLabel={muted ? 'Turn sound on' : 'Mute'} style={{ position: 'absolute', top: 10, right: 10, width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
           {muted ? <VolumeX size={18} color="#fff" /> : <Volume2 size={18} color="#fff" />}

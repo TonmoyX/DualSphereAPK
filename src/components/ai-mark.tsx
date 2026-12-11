@@ -22,12 +22,12 @@ export function AiMark({ size = 28, active }: { size?: number; active?: boolean 
       >
         {/* the gloss: a white sheen fading out over the top half */}
         <LinearGradient
-          colors={['rgba(255,255,255,0.75)', 'rgba(255,255,255,0.08)']}
+          colors={['rgba(255,255,255,0.6)', 'rgba(255,255,255,0)']}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
-          style={{ position: 'absolute', top: size * 0.05, left: size * 0.16, right: size * 0.16, height: size * 0.46, borderRadius: size / 2 }}
+          style={{ position: 'absolute', top: size * 0.05, left: size * 0.16, right: size * 0.16, height: size * 0.42, borderRadius: size / 2 }}
         />
-        <Text style={{ color: '#fff', fontSize: size * 0.4, fontWeight: '800', letterSpacing: 0.3, textShadowColor: 'rgba(0,0,0,0.25)', textShadowRadius: 2, textShadowOffset: { width: 0, height: 1 } }}>
+        <Text style={{ color: '#fff', fontSize: size * 0.42, fontWeight: '900', letterSpacing: 0.3, textShadowColor: 'rgba(0,0,0,0.45)', textShadowRadius: 2.5, textShadowOffset: { width: 0, height: 1 } }}>
           AI
         </Text>
       </LinearGradient>

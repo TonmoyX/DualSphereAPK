@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { ArrowUp, Check, Copy, ImagePlus, Lock, Menu, Mic, Pencil, RefreshCw, Square, SquarePen, X } from 'lucide-react-native';
+import { ArrowUp, Check, Copy, ImagePlus, Lock, Menu, Mic, Pencil, RefreshCw, Square, SquarePen, Wrench, X } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View, type TextStyle } from 'react-native';
 import { AiHistory } from '@/components/ai-history';
@@ -12,7 +12,7 @@ import { RecordingBar, useVoiceRecorder } from '@/components/chat/voice';
 import { GlassScreen, useNavSpace } from '@/components/glass';
 import { TopBar } from '@/components/top-bar';
 import { Button, Sheet, SheetItem, Spinner } from '@/components/ui';
-import { getAiChat, getAiStatus, sendAiMessage, transcribeVoice, type AiImage, type AiStatus, type SendInput } from '@/lib/ai';
+import { getAiChat, getAiStatus, isAiMaintenance, sendAiMessage, transcribeVoice, type AiImage, type AiStatus, type SendInput } from '@/lib/ai';
 import { errorMessage } from '@/lib/api';
 import { removeJson } from '@/lib/disk';
 import { useTheme } from '@/lib/theme';
@@ -35,7 +35,13 @@ export default function AiScreen() {
   const qc = useQueryClient();
   const toast = useToast();
   const navSpace = useNavSpace();
-  const status = useQuery({ queryKey: ['ai-status'], queryFn: getAiStatus, enabled: !!user });
+  // While under maintenance the status is checked again when the provider is due back, so the box returns by itself
+  const status = useQuery({
+    queryKey: ['ai-status'],
+    queryFn: getAiStatus,
+    enabled: !!user,
+    refetchInterval: (q) => (q.state.data?.maintenance ? Math.min(Math.max(q.state.data.retryIn ?? 30, 15), 60) * 1000 : false),
+  });
   const [chatId, setChatId] = useState<string | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -71,6 +77,7 @@ export default function AiScreen() {
   const cfg = status.data;
   const off = cfg ? !cfg.enabled : false;
   const out = cfg?.remaining === 0;
+  const resting = !off && !!cfg?.maintenance;
   const maxPics = cfg?.images === false ? 0 : (cfg?.maxImages ?? 4);
   const uploading = pics.some((p) => !p.id && !p.failed);
 
@@ -151,9 +158,10 @@ export default function AiScreen() {
     } catch (e) {
       if (!live()) return;
       if (!ctrl.signal.aborted) {
-        setError(errorMessage(e));
+        if (isAiMaintenance(e)) qc.setQueryData<AiStatus>(['ai-status'], (st) => (st ? { ...st, maintenance: true, retryIn: st.retryIn || 30 } : st));
+        else setError(errorMessage(e));
         if (!started) onLost?.();
-        else setRetry(true);
+        else if (!isAiMaintenance(e)) setRetry(true);
       }
     } finally {
       if (live()) {
@@ -242,7 +250,7 @@ export default function AiScreen() {
       if (said) setText((t) => (t.trim() ? `${t.trimEnd()} ${said}` : said).slice(0, 4000));
       else toast("Couldn't hear anything — try again", 'error');
     } catch (e) {
-      toast(errorMessage(e), 'error');
+      toast(errorMessage(e), isAiMaintenance(e) ? 'info' : 'error');
     } finally {
       setHearing(false);
     }
@@ -356,17 +364,24 @@ export default function AiScreen() {
                 ),
               )
             )}
-            {!!error && (
+            {error ? (
               <View style={{ alignItems: 'center', gap: 8 }}>
                 <Text style={{ textAlign: 'center', fontSize: 13, color: c.destructive }}>{error}</Text>
-                {retry && chatId && !busy && <Button title="Try again" size="sm" variant="secondary" icon={<RefreshCw size={14} color={c.foreground} />} onPress={regenerate} />}
+                {retry && chatId && !busy && !resting && <Button title="Try again" size="sm" variant="secondary" icon={<RefreshCw size={14} color={c.foreground} />} onPress={regenerate} />}
               </View>
-            )}
+            ) : !busy && !opening && chatId && msgs[msgs.length - 1]?.role === 'user' && !resting && !out && !off ? (
+              // the last message never got an answer (e.g. during maintenance) → ask for it now
+              <View style={{ alignItems: 'center' }}>
+                <Button title="Get answer" size="sm" variant="secondary" icon={<RefreshCw size={14} color={c.foreground} />} onPress={regenerate} />
+              </View>
+            ) : null}
           </ScrollView>
 
           <View style={{ paddingHorizontal: 12, paddingTop: 8, paddingBottom: keyboard ? 8 : Math.max(12, navSpace) }}>
             {off ? (
               <Text style={{ textAlign: 'center', fontSize: 14, color: c.mutedFg, paddingVertical: 8 }}>The AI assistant isn&apos;t available right now.</Text>
+            ) : resting ? (
+              <MaintenanceNotice />
             ) : out ? (
               <Text style={{ textAlign: 'center', fontSize: 14, color: c.mutedFg, paddingVertical: 8 }}>You&apos;ve used today&apos;s AI requests — come back tomorrow.</Text>
             ) : (
@@ -500,6 +515,22 @@ function OnePicture({ im, bg }: { im: AiImage; bg: string }) {
       onLoad={(e) => { if (!size && e.source.width && e.source.height) setSize({ w: e.source.width, h: e.source.height }); }}
       style={[style, { borderRadius: 14, backgroundColor: bg }]}
     />
+  );
+}
+
+/** Shown instead of the message box while the AI provider is resting (limit reached / outage). */
+function MaintenanceNotice() {
+  const { c } = useTheme();
+  return (
+    <View accessibilityRole="summary" style={{ flexDirection: 'row', gap: 12, borderRadius: 24, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, paddingHorizontal: 14, paddingVertical: 12 }}>
+      <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(245,158,11,0.15)' }}>
+        <Wrench size={17} color="#d97706" />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ fontSize: 14, fontWeight: '700', color: c.foreground }}>DualSphere AI is under maintenance</Text>
+        <Text style={{ marginTop: 2, fontSize: 13, lineHeight: 18, color: c.mutedFg }}>We&apos;re making a few improvements. Your chats are safe — please check back in a little while.</Text>
+      </View>
+    </View>
   );
 }
 

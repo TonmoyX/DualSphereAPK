@@ -1,7 +1,7 @@
 import { ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { checkAnonymity, type AnonCheckResult } from '@/lib/ai';
+import { isAiMaintenance, checkAnonymity, type AnonCheckResult } from '@/lib/ai';
 import { errorMessage } from '@/lib/api';
 import { useTheme } from '@/lib/theme';
 import { useSettings } from '@/providers/settings';
@@ -15,7 +15,7 @@ export function AnonCheck({ text, onUse }: { text: string; onUse: (rewritten: st
   const { ai } = useSettings();
   const [result, setResult] = useState<(AnonCheckResult & { for: string }) | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; resting: boolean } | null>(null);
   if (!ai?.enabled || ai.anonCheck === false) return null;
   const draft = text.trim();
   const current = result && result.for === draft ? result : null; // goes stale as soon as the text changes
@@ -26,7 +26,7 @@ export function AnonCheck({ text, onUse }: { text: string; onUse: (rewritten: st
     try {
       setResult({ ...(await checkAnonymity(draft)), for: draft });
     } catch (e) {
-      setError(errorMessage(e));
+      setError({ text: errorMessage(e), resting: isAiMaintenance(e) });
     } finally {
       setBusy(false);
     }
@@ -67,7 +67,7 @@ export function AnonCheck({ text, onUse }: { text: string; onUse: (rewritten: st
           )}
         </View>
       )}
-      {!!error && <Text style={{ marginTop: 4, fontSize: 12, color: c.destructive }}>{error}</Text>}
+      {!!error && <Text style={{ marginTop: 4, fontSize: 12, color: error.resting ? c.mutedFg : c.destructive }}>{error.text}</Text>}
     </View>
   );
 }

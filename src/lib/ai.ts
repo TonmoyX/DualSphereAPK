@@ -3,7 +3,14 @@ import { fetch as expoFetch } from 'expo/fetch';
 import { Platform } from 'react-native';
 import { API_URL, ApiError, del, freshAccessToken, get, patch, post } from './api';
 
-export type AiStatus = { enabled: boolean; perDay: number; remaining: number; images?: boolean; maxImages?: number; voice?: boolean; anonCheck?: boolean };
+export type AiStatus = {
+  enabled: boolean; perDay: number; remaining: number; images?: boolean; maxImages?: number; voice?: boolean; anonCheck?: boolean;
+  /** The AI provider is resting (limit reached / outage) → show "under maintenance"; check again after `retryIn` seconds. */
+  maintenance?: boolean; retryIn?: number;
+};
+export const AI_MAINTENANCE = 'AI_MAINTENANCE';
+/** True when the AI is under maintenance (shown as a calm notice, not as an error). */
+export const isAiMaintenance = (e: unknown) => e instanceof ApiError && e.code === AI_MAINTENANCE;
 export type AiImage = { id: string; url: string; w?: number; h?: number };
 export type AiChat = { id: string; title: string; pinned: boolean; createdAt: string; updatedAt: string };
 export type AiMessage = { id: string; role: 'user' | 'assistant'; content: string; images: AiImage[]; createdAt: string };
@@ -74,7 +81,7 @@ export async function sendAiMessage(input: SendInput, ev: SendEvents, signal?: A
       buf = buf.slice(sep + 2);
       if (!line.startsWith('data:')) continue;
       const e = JSON.parse(line.slice(5));
-      if (e.error) throw new Error(e.error);
+      if (e.error) throw new ApiError(503, e.code ?? 'AI_FAILED', e.error);
       if (e.chat) ev.onStart?.(e);
       if (e.status) ev.onStatus?.(e.status);
       if (e.t) ev.onPiece(e.t);
